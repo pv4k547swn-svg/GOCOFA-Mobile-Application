@@ -48,7 +48,7 @@ export default function ForgotPasswordScreen() {
             <Text style={styles.title}>Forgot password?</Text>
             <Text style={styles.subtitle}>
               Enter the email address associated with your account. If it matches, we’ll send you
-              a reset link.
+              a reset link. Phone-only accounts without an email must contact support.
             </Text>
 
             {sent ? (
