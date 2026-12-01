@@ -291,3 +291,26 @@ export function parseLoginInput(value) {
     password: validatePassword(body.password, false),
   };
 }
+
+export function parseForgotPasswordInput(value) {
+  const body = requireRecord(value);
+  if (typeof body.email !== 'string') {
+    throw new ValidationError('Enter the email address associated with your account.');
+  }
+  const email = body.email.trim().toLowerCase();
+  if (email.length > 254 || !emailPattern.test(email)) {
+    throw new ValidationError('Enter a valid email address.');
+  }
+  return { email };
+}
+
+export function parseResetPasswordInput(value) {
+  const body = requireRecord(value);
+  if (typeof body.token !== 'string' || !/^[a-f0-9]{64}$/.test(body.token)) {
+    throw new ValidationError('The password reset link is invalid or expired.');
+  }
+  return {
+    token: body.token,
+    password: validatePassword(body.password, true),
+  };
+}

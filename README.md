@@ -79,6 +79,8 @@ Compose sets `DATABASE_HOST_OVERRIDE=host.docker.internal` and `REDIS_URL=redis:
 
 `EXPO_PUBLIC_API_URL` defaults to `http://localhost:3001` for the iOS simulator. `app.json` allows local networking for the simulator's HTTP API connection; rebuild the iOS development app after changing this native setting. For a physical device, set the API URL to the development computer's LAN address. The API accepts Sierra Leone phone numbers in `+232` format.
 
+Password reset uses Resend. Set `RESEND_API_KEY` and a verified `RESEND_FROM_EMAIL` in `server/.env`, then apply the migrations with `npm run migrate`. Reset links open the app's `gocofa://reset-password` route and expire after 30 minutes. Users signing in with a phone number can request a link by entering the email address associated with their account; phone-only accounts without an email cannot receive email resets.
+
 Run API validation tests with `cd server && npm test`.
 
 The API uses Redis to cache permission-checked farm, farmer, province, chiefdom, and admin GET responses for up to 30 seconds. Cache keys are isolated by user; successful writes invalidate cached responses. Redis stores only disposable cache entries, not application records.

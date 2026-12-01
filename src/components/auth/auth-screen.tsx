@@ -36,6 +36,7 @@ export function AuthScreen({ mode }: AuthScreenProps) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -202,6 +203,26 @@ export function AuthScreen({ mode }: AuthScreenProps) {
                   />
                 )}
 
+                {!isSignup && (
+                  <View style={styles.loginOptions}>
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: rememberMe }}
+                      onPress={() => setRememberMe((checked) => !checked)}
+                      style={styles.rememberOption}>
+                      <View style={[styles.checkbox, rememberMe && styles.checkedBox]}>
+                        {rememberMe && <Text style={styles.checkmark}>✓</Text>}
+                      </View>
+                      <Text style={styles.optionLabel}>Remember me</Text>
+                    </Pressable>
+                    <Link asChild href="/forgot-password">
+                      <Pressable accessibilityRole="link">
+                        <Text style={styles.forgotLink}>Forgot password?</Text>
+                      </Pressable>
+                    </Link>
+                  </View>
+                )}
+
                 {error && (
                   <Text accessibilityLiveRegion="polite" style={styles.error}>
                     {error}
@@ -288,6 +309,47 @@ const styles = StyleSheet.create({
   },
   contactSection: {
     gap: 10,
+  },
+  loginOptions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: -4,
+  },
+  rememberOption: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#A8B4C7',
+    borderRadius: 5,
+    backgroundColor: '#FFFFFF',
+  },
+  checkedBox: {
+    borderColor: '#123C91',
+    backgroundColor: '#123C91',
+  },
+  checkmark: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+    lineHeight: 17,
+  },
+  optionLabel: {
+    color: '#536177',
+    fontSize: 13,
+  },
+  forgotLink: {
+    color: '#123C91',
+    fontSize: 13,
+    fontWeight: '600',
   },
   sectionLabel: {
     color: '#202B3D',

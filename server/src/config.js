@@ -9,6 +9,8 @@ export const config = {
   databaseSsl: process.env.DATABASE_SSL === 'true',
   redisUrl: process.env.REDIS_URL ?? 'redis://127.0.0.1:6379',
   jwtSecret: process.env.JWT_SECRET ?? '',
+  resendApiKey: process.env.RESEND_API_KEY?.trim() ?? '',
+  resendFromEmail: process.env.RESEND_FROM_EMAIL?.trim() ?? '',
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME?.trim() ?? '',
     apiKey: process.env.CLOUDINARY_API_KEY?.trim() ?? '',
