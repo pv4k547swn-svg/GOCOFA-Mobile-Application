@@ -3,6 +3,7 @@ import { Router } from 'express';
 
 import { requireAdmin, requireAuth } from './middleware/auth.js';
 import { cacheResponse } from './cache.js';
+import { createAdminReport, parseAdminReportInput } from './admin-report-service.js';
 import { parseAdminCreateUserInput, ValidationError } from './validation.js';
 
 const router = Router();
@@ -103,6 +104,24 @@ router.get('/analytics', async (request, response) => {
     roleCounts: roleCounts.rows,
     monthlyRegistrations: monthlyRegistrations.rows,
   });
+});
+
+router.post('/reports', async (request, response) => {
+  const parsed = parseAdminReportInput(request.body);
+  if (parsed.error) {
+    return response.status(400).json({ error: parsed.error });
+  }
+
+  const result = await createAdminReport(request.app.locals.pool, parsed.value);
+  if (parsed.value.format === 'summary') {
+    return response.json(result);
+  }
+
+  const prefix = parsed.value.moduleIds.length === 1 ? 'gocofa-report' : 'gocofa-reports';
+  const filename = `${prefix}-${parsed.value.startDate}-to-${parsed.value.endDate}.${result.extension}`;
+  response.set('Content-Type', result.contentType);
+  response.set('Content-Disposition', `attachment; filename="${filename}"`);
+  return response.send(result.file);
 });
 
 router.get('/users', async (request, response) => {

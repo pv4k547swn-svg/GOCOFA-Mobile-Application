@@ -123,7 +123,7 @@ export const adminModules = [
     title: 'Report and Analytics',
     description: 'Explore operational reports and analytics.',
     icon: 'chart-box',
-    target: { kind: 'placeholder' },
+    target: { kind: 'screen' },
   },
   {
     id: 'notifications-audit-logs',

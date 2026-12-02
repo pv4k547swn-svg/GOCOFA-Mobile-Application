@@ -54,6 +54,7 @@ import { ModuleAnalyticsPanel } from '@/components/admin/module-analytics-panel'
 import { ProductManagementScreen } from '@/components/admin/product-management-screen';
 import { OrderManagementScreen } from '@/components/admin/order-management-screen';
 import { CustomerManagementScreen } from '@/components/admin/customer-management-screen';
+import { ReportAnalyticsScreen } from '@/components/admin/report-analytics-screen';
 import { MarketplaceScreen } from '@/components/marketplace/marketplace-screen';
 
 type AdminView = 'dashboard' | AdminDirectoryRole | 'module';
@@ -134,6 +135,7 @@ export function AdminScreen({
         (
           !module ||
           module.id === 'customer-management' ||
+          module.id === 'report-analytics' ||
           !profile.permissions.includes(getAdminModuleReadPermissionKey(module.id))
         )
       ) {
@@ -670,6 +672,12 @@ export function AdminScreen({
                 moduleId === 'customer-management' &&
                 sessionToken &&
                 isAdministrator && <CustomerManagementScreen token={sessionToken} />}
+
+              {!error &&
+                view === 'module' &&
+                moduleId === 'report-analytics' &&
+                sessionToken &&
+                isAdministrator && <ReportAnalyticsScreen token={sessionToken} />}
 
               {!error && view === 'module' && moduleId === 'product-management' && sessionToken && (
                 <ProductManagementScreen

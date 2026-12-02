@@ -33,6 +33,7 @@ export function createApp(pool, redis = null) {
       },
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],
+      exposedHeaders: ['Content-Disposition', 'Content-Type'],
     }),
   );
   app.use(express.json({ limit: '32kb' }));
