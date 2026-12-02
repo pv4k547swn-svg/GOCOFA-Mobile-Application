@@ -14,6 +14,7 @@ import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-
 
 import { CloudinaryImageUploader } from '@/components/cloudinary-image-uploader';
 import type { CloudinaryImage } from '@/lib/cloudinary-api';
+import { OfflineMutationQueuedError } from '@/lib/offline-client';
 import {
   createProduct,
   getProductInventorySources,
@@ -177,6 +178,11 @@ export function ProductManagementScreen({
       resetForm();
       await loadSources();
     } catch (submitError) {
+      if (submitError instanceof OfflineMutationQueuedError) {
+        setFormError(null);
+        resetForm();
+        return;
+      }
       setFormError(
         submitError instanceof Error ? submitError.message : 'Unable to submit the product.',
       );

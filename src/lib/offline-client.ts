@@ -254,7 +254,7 @@ export async function syncOfflineMutations(token: string, userId: string) {
   const mutations = await getOfflineMutations(userId);
   let synced = 0;
   for (const mutation of mutations) {
-    if (mutation.status !== 'pending') continue;
+    if (mutation.status !== 'pending') break;
     try {
       if (await syncOneMutation(token, userId, mutation)) {
         synced += 1;
@@ -281,7 +281,9 @@ export async function retryOfflineMutation(
   const mutation = (await getOfflineMutations(userId)).find((item) => item.id === mutationId);
   if (!mutation) throw new Error('This offline record is no longer on the device.');
   try {
-    return await syncOneMutation(token, userId, mutation);
+    const synced = await syncOneMutation(token, userId, mutation);
+    if (synced) await syncOfflineMutations(token, userId);
+    return synced;
   } catch (error) {
     await setOfflineMutationReview(
       userId,

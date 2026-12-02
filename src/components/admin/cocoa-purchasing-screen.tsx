@@ -18,6 +18,7 @@ import { FarmBoundaryMap } from '@/components/admin/farm-boundary-map';
 import { CloudinaryImageUploader } from '@/components/cloudinary-image-uploader';
 import type { CloudinaryImage } from '@/lib/cloudinary-api';
 import {
+  createLocalFarmerRecord,
   createFarmer,
   getFarmerChiefdoms,
   getFarmerProvinces,
@@ -28,6 +29,7 @@ import { getFarms } from '@/lib/farm-api';
 import type { FarmRecord } from '@/lib/farm-api';
 import { captureCurrentLocation } from '@/lib/current-location';
 import { generateCocoaReceiptPdf } from '@/lib/cocoa-receipt-pdf';
+import { OfflineMutationQueuedError } from '@/lib/offline-client';
 import {
   createCocoaPurchase,
   deleteCocoaPurchase,
@@ -354,18 +356,19 @@ export function CocoaPurchasingScreen({
     }
     setIsCreatingFarmer(true);
     setFormError(null);
+    const input = {
+      fullName: newFarmerName,
+      phoneNumber: newFarmerPhone,
+      provinceId: selectedProvinceId,
+      chiefdomId: selectedChiefdomId,
+      district: newFarmerDistrict,
+      community: newFarmerCommunity,
+      cooperativeName: newFarmerCooperative,
+      profilePhotoUrl: newFarmerPhoto.secureUrl,
+      profilePhotoPublicId: newFarmerPhoto.publicId,
+    };
     try {
-      const farmer = await createFarmer(token, {
-        fullName: newFarmerName,
-        phoneNumber: newFarmerPhone,
-        provinceId: selectedProvinceId,
-        chiefdomId: selectedChiefdomId,
-        district: newFarmerDistrict,
-        community: newFarmerCommunity,
-        cooperativeName: newFarmerCooperative,
-        profilePhotoUrl: newFarmerPhoto.secureUrl,
-        profilePhotoPublicId: newFarmerPhoto.publicId,
-      });
+      const farmer = await createFarmer(token, input);
       setFarmers((current) => [farmer, ...current.filter((item) => item.id !== farmer.id)]);
       setSelectedFarmerId(farmer.id);
       setSelectedFarmId(null);
@@ -378,6 +381,29 @@ export function CocoaPurchasingScreen({
       setNewFarmerPhoto(null);
       setIsFarmerFormOpen(false);
     } catch (createError) {
+      if (createError instanceof OfflineMutationQueuedError) {
+        const provinceName = provinces.find((province) => province.id === selectedProvinceId)?.name ?? '';
+        const chiefdomName = chiefdoms.find((chiefdom) => chiefdom.id === selectedChiefdomId)?.name ?? '';
+        const farmer = createLocalFarmerRecord(
+          createError.localRecordId,
+          input,
+          provinceName,
+          chiefdomName,
+        );
+        setFarmers((current) => [farmer, ...current.filter((item) => item.id !== farmer.id)]);
+        setSelectedFarmerId(farmer.id);
+        setSelectedFarmId(null);
+        setFarmerSearch('');
+        setNewFarmerName('');
+        setNewFarmerPhone('');
+        setNewFarmerDistrict('');
+        setNewFarmerCommunity('');
+        setNewFarmerCooperative('');
+        setNewFarmerPhoto(null);
+        setIsFarmerFormOpen(false);
+        setFormError(null);
+        return;
+      }
       setFormError(createError instanceof Error ? createError.message : 'Unable to register farmer.');
     } finally {
       setIsCreatingFarmer(false);
@@ -435,6 +461,12 @@ export function CocoaPurchasingScreen({
       setEditingPurchase(null);
       setIsFormOpen(false);
     } catch (saveError) {
+      if (saveError instanceof OfflineMutationQueuedError) {
+        setFormError(null);
+        setEditingPurchase(null);
+        setIsFormOpen(false);
+        return;
+      }
       setFormError(saveError instanceof Error ? saveError.message : 'Unable to save cocoa purchase.');
     } finally {
       setIsSubmitting(false);

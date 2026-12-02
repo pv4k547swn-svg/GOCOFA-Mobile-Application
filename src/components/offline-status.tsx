@@ -84,6 +84,12 @@ export function OfflineStatus() {
     await deleteOfflineMutation(userId, mutation.id);
     setConfirmedDiscardId(null);
     setMessage('Saved record discarded.');
+    if (isOnline) {
+      const session = await getAuthSession();
+      if (session?.user.id === userId) {
+        await syncOfflineMutations(session.token, userId);
+      }
+    }
     await refresh();
   };
 
