@@ -6,9 +6,9 @@ import {
   ScrollView,
   StatusBar,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '@/components/app-text';
 import { useRouter } from 'expo-router';
 
 import { AuthApiError, getCurrentUser } from '@/lib/auth-api';

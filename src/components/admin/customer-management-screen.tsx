@@ -3,10 +3,9 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
+import { Text, TextInput } from '@/components/app-text';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 
 import {

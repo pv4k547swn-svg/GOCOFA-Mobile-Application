@@ -4,9 +4,9 @@ import {
   Image,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '@/components/app-text';
 import * as ImagePicker from 'expo-image-picker';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 

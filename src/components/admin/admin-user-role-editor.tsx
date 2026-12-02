@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/app-text';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 
 import type { AdminDirectoryRole, AdminDirectoryUser } from '@/lib/admin-api';

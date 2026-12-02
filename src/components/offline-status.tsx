@@ -4,12 +4,12 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '@/components/app-text';
 import { useNetworkState } from 'expo-network';
 
-import { getAuthSession } from '@/lib/auth-session';
+import { getAuthSession, subscribeAuthSession } from '@/lib/auth-session';
 import {
   deleteOfflineMutation,
   getOfflineMutations,
@@ -37,9 +37,16 @@ export function OfflineStatus() {
 
   useEffect(() => {
     void refresh();
-    return subscribeOfflineState(() => {
+    const unsubscribeOffline = subscribeOfflineState(() => {
       void refresh();
     });
+    const unsubscribeAuth = subscribeAuthSession(() => {
+      void refresh();
+    });
+    return () => {
+      unsubscribeOffline();
+      unsubscribeAuth();
+    };
   }, [refresh]);
 
   useEffect(() => {
@@ -54,7 +61,7 @@ export function OfflineStatus() {
     return () => {
       active = false;
     };
-  }, [isOnline, refresh]);
+  }, [isOnline, refresh, userId]);
 
   const runRetry = async (mutation: OfflineMutation) => {
     if (!userId || !isOnline || busyMutationId) return;

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/app-text';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 
 import type { AdminAnalytics } from '@/lib/admin-api';

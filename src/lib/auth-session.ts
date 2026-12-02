@@ -7,6 +7,18 @@ const sessionKey = 'gocofa.auth-session';
 const rememberedContactKey = 'gocofa.remembered-contact';
 let webSession: string | null = null;
 let webRememberedContact: string | null = null;
+const authSessionListeners = new Set<() => void>();
+
+export function subscribeAuthSession(listener: () => void) {
+  authSessionListeners.add(listener);
+  return () => {
+    authSessionListeners.delete(listener);
+  };
+}
+
+function notifyAuthSessionChanged() {
+  authSessionListeners.forEach((listener) => listener());
+}
 
 export type RememberedContact = {
   method: 'email' | 'phone';
@@ -59,6 +71,7 @@ async function writeSessionValue(value: string) {
 
 export async function saveAuthSession(session: AuthSession) {
   await writeSessionValue(JSON.stringify(session));
+  notifyAuthSessionChanged();
 }
 
 export async function getAuthSession(): Promise<AuthSession | null> {
@@ -82,9 +95,11 @@ export async function getAuthSession(): Promise<AuthSession | null> {
 export async function clearAuthSession() {
   if (Platform.OS === 'web') {
     webSession = null;
+    notifyAuthSessionChanged();
     return;
   }
   await SecureStore.deleteItemAsync(sessionKey);
+  notifyAuthSessionChanged();
 }
 
 function isRememberedContact(value: unknown): value is RememberedContact {

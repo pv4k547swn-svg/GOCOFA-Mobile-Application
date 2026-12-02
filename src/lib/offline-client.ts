@@ -25,6 +25,7 @@ const queueableCreatePaths = new Set([
   '/api/marketplace/orders',
 ]);
 const requestTimeoutMs = 12_000;
+const syncingUsers = new Set<string>();
 
 export class OfflineMutationQueuedError extends Error {
   constructor(
@@ -251,23 +252,29 @@ async function syncOneMutation(
 }
 
 export async function syncOfflineMutations(token: string, userId: string) {
-  const mutations = await getOfflineMutations(userId);
+  if (syncingUsers.has(userId)) return 0;
+  syncingUsers.add(userId);
   let synced = 0;
-  for (const mutation of mutations) {
-    if (mutation.status !== 'pending') break;
-    try {
-      if (await syncOneMutation(token, userId, mutation)) {
-        synced += 1;
-      } else {
+  try {
+    const mutations = await getOfflineMutations(userId);
+    for (const mutation of mutations) {
+      if (mutation.status !== 'pending') break;
+      try {
+        if (await syncOneMutation(token, userId, mutation)) {
+          synced += 1;
+        } else {
+          break;
+        }
+      } catch (error) {
+        const message = error instanceof Error
+          ? error.message
+          : 'Sync outcome is unknown. Check the server before retrying this record.';
+        await setOfflineMutationReview(userId, mutation.id, message);
         break;
       }
-    } catch (error) {
-      const message = error instanceof Error
-        ? error.message
-        : 'Sync outcome is unknown. Check the server before retrying this record.';
-      await setOfflineMutationReview(userId, mutation.id, message);
-      break;
     }
+  } finally {
+    syncingUsers.delete(userId);
   }
   return synced;
 }
@@ -277,21 +284,31 @@ export async function retryOfflineMutation(
   userId: string,
   mutationId: string,
 ) {
-  await resetOfflineMutationForRetry(userId, mutationId);
-  const mutation = (await getOfflineMutations(userId)).find((item) => item.id === mutationId);
-  if (!mutation) throw new Error('This offline record is no longer on the device.');
+  if (syncingUsers.has(userId)) {
+    throw new Error('A sync is already running. Wait for it to finish before retrying.');
+  }
+  syncingUsers.add(userId);
+  let mutation: OfflineMutation | undefined;
   try {
+    await resetOfflineMutationForRetry(userId, mutationId);
+    mutation = (await getOfflineMutations(userId)).find((item) => item.id === mutationId);
+    if (!mutation) throw new Error('This offline record is no longer on the device.');
     const synced = await syncOneMutation(token, userId, mutation);
+    syncingUsers.delete(userId);
     if (synced) await syncOfflineMutations(token, userId);
     return synced;
   } catch (error) {
-    await setOfflineMutationReview(
-      userId,
-      mutation.id,
-      error instanceof Error
-        ? error.message
-        : 'Sync outcome is unknown. Check the server before retrying this record.',
-    );
+    if (mutation) {
+      await setOfflineMutationReview(
+        userId,
+        mutation.id,
+        error instanceof Error
+          ? error.message
+          : 'Sync outcome is unknown. Check the server before retrying this record.',
+      );
+    }
     throw error;
+  } finally {
+    syncingUsers.delete(userId);
   }
 }

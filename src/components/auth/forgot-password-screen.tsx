@@ -7,9 +7,9 @@ import {
   ScrollView,
   StatusBar,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '@/components/app-text';
 import { Link, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -17,6 +17,7 @@ import { requestPasswordReset } from '@/lib/auth-api';
 
 import { AuthEntrance } from './auth-entrance';
 import { AuthTextField } from './auth-text-field';
+import { CocoaDropletPattern } from './cocoa-droplet-pattern';
 
 const logo = require('../../../assets/images/GOCOFA.png');
 
@@ -55,6 +56,7 @@ export function ForgotPasswordScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" />
+      <CocoaDropletPattern />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardView}>
