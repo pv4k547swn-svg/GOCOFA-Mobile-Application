@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Text } from '@/components/app-text';
 import { useRouter } from 'expo-router';
+import { AccountIdentity } from '@/components/account-identity';
 
 import { AuthApiError, getCurrentUser } from '@/lib/auth-api';
 import type { AuthUser } from '@/lib/auth-api';
@@ -124,14 +125,12 @@ export default function HomeScreen() {
               <MaterialDesignIcons color="#123C91" name="menu" size={25} />
             </Pressable>
             <Text style={styles.eyebrow}>GOCOFA</Text>
-            <Pressable
-              disabled={isSigningOut}
-              onPress={handleSignOut}
-              style={styles.signOutButton}>
-              <Text style={styles.signOutLabel}>
-                {isSigningOut ? 'Signing out…' : 'Sign out'}
-              </Text>
-            </Pressable>
+            {user && (
+              <AccountIdentity
+                fullName={user.fullName}
+                photoUrl={user.profilePhoto?.secureUrl}
+              />
+            )}
           </View>
           <View style={styles.content}>
             <Text style={styles.title}>{user ? `Welcome, ${user.fullName}` : 'Your account'}</Text>
@@ -298,21 +297,7 @@ const styles = StyleSheet.create({
     color: '#B42318',
     textAlign: 'center',
   },
-  signOutButton: {
-    minHeight: 52,
-    justifyContent: 'center',
-    alignItems: 'center',
-    alignSelf: 'stretch',
-    marginTop: 0,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-  },
   pressedButton: {
     opacity: 0.8,
-  },
-  signOutLabel: {
-    color: '#68758A',
-    fontSize: 13,
-    fontWeight: '600',
   },
 });

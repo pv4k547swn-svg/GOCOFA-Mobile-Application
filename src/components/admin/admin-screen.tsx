@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,6 +16,7 @@ import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthApiError, getCurrentUser } from '@/lib/auth-api';
+import type { AuthUser } from '@/lib/auth-api';
 import { clearAuthSession, getAuthSession } from '@/lib/auth-session';
 import {
   getAdminAnalytics,
@@ -44,6 +46,7 @@ import type { AdminModuleId } from '@/lib/admin-modules';
 import { AdminAnalyticsPanel } from '@/components/admin/admin-analytics';
 import { AdminRoleManagement } from '@/components/admin/admin-role-management';
 import { AdminSidebar } from '@/components/admin/admin-sidebar';
+import { AccountIdentity } from '@/components/account-identity';
 import { AdminUserRoleEditor } from '@/components/admin/admin-user-role-editor';
 import { AdminUserCreationForm } from '@/components/admin/admin-user-creation-form';
 import { FarmerManagementScreen } from '@/components/admin/farmer-management-screen';
@@ -91,6 +94,7 @@ export function AdminScreen({
 }) {
   const router = useRouter();
   const [adminName, setAdminName] = useState('');
+  const [adminProfile, setAdminProfile] = useState<AuthUser | null>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [isAdministrator, setIsAdministrator] = useState(false);
   const [rolePermissions, setRolePermissions] = useState<string[]>([]);
@@ -148,6 +152,7 @@ export function AdminScreen({
       setSessionToken(session.token);
       setRolePermissions(profile.permissions);
       setAdminName(profile.fullName);
+      setAdminProfile(profile);
       if (isAdmin && view === 'dashboard') {
         setAnalytics(await getAdminAnalytics(session.token));
       } else if (isAdmin && view === 'user') {
@@ -368,15 +373,19 @@ export function AdminScreen({
               style={styles.menuButton}>
               <MaterialDesignIcons color={colors.blue} name="menu" size={25} />
             </Pressable>
-            <Text style={styles.brand}>GOCOFA</Text>
+            <Image
+              accessibilityLabel="Gocofa"
+              resizeMode="contain"
+              source={logo}
+              style={styles.brandLogo}
+            />
           </View>
-          <Pressable
-            accessibilityRole="button"
-            disabled={isSigningOut}
-            onPress={() => void handleSignOut()}
-            style={styles.signOutButton}>
-            <Text style={styles.signOutLabel}>{isSigningOut ? 'Signing out…' : 'Sign out'}</Text>
-          </Pressable>
+          {adminProfile && (
+            <AccountIdentity
+              fullName={adminProfile.fullName}
+              photoUrl={adminProfile.profilePhoto?.secureUrl}
+            />
+          )}
         </View>
       </View>
       <ScrollView
@@ -790,6 +799,8 @@ const colors = {
   white: '#FFFFFF',
 };
 
+const logo = require('../../../assets/images/GOCOFA.png');
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -823,27 +834,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  brand: {
-    color: colors.blue,
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 2,
-  },
+  brandLogo: { width: 60, height: 30 },
   menuButton: {
     width: 44,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  signOutButton: {
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  signOutLabel: {
-    color: colors.muted,
-    fontSize: 14,
-    fontWeight: '600',
   },
   heading: {
     marginTop: 28,
