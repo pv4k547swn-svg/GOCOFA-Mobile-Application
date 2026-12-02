@@ -16,6 +16,7 @@ import moduleAnalyticsRouter from './module-analytics-router.js';
 import { cacheResponse, invalidateCacheOnWrite } from './cache.js';
 import { auditSuccessfulWrites } from './audit-middleware.js';
 import notificationsRouter from './notifications-router.js';
+import loanRouter from './loan-router.js';
 
 export function createApp(pool, redis = null) {
   const app = express();
@@ -54,6 +55,7 @@ export function createApp(pool, redis = null) {
   app.use('/api/auth', authRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api/notifications', notificationsRouter);
+  app.use('/api/loans', loanRouter);
   app.use('/api/media', mediaRouter);
   app.use('/api/farmers', farmerRouter);
   app.use('/api/farms', farmRouter);

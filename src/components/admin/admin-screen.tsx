@@ -60,6 +60,7 @@ import { CustomerManagementScreen } from '@/components/admin/customer-management
 import { ReportAnalyticsScreen } from '@/components/admin/report-analytics-screen';
 import { NotificationAuditScreen } from '@/components/admin/notification-audit-screen';
 import { MarketplaceScreen } from '@/components/marketplace/marketplace-screen';
+import { LoanManagementScreen } from '@/components/admin/loan-management-screen';
 
 type AdminView = 'dashboard' | AdminDirectoryRole | 'module';
 
@@ -672,6 +673,30 @@ export function AdminScreen({
                     isAdministrator ||
                     rolePermissions.includes(
                       `${getAdminModulePermissionResource('order-management')}:update`,
+                    )
+                  }
+                  token={sessionToken}
+                />
+              )}
+
+              {!error && view === 'module' && moduleId === 'loan-management' && sessionToken && (
+                <LoanManagementScreen
+                  canCreate={
+                    isAdministrator ||
+                    rolePermissions.includes(
+                      `${getAdminModulePermissionResource('loan-management')}:create`,
+                    )
+                  }
+                  canDelete={
+                    isAdministrator ||
+                    rolePermissions.includes(
+                      `${getAdminModulePermissionResource('loan-management')}:delete`,
+                    )
+                  }
+                  canUpdate={
+                    isAdministrator ||
+                    rolePermissions.includes(
+                      `${getAdminModulePermissionResource('loan-management')}:update`,
                     )
                   }
                   token={sessionToken}

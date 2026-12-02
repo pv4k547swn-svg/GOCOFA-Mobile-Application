@@ -6,6 +6,7 @@ export type AdminModuleIcon =
   | 'map-marker-radius'
   | 'badge-account'
   | 'account-tie'
+  | 'bank'
   | 'cart'
   | 'warehouse'
   | 'package-variant'
@@ -75,6 +76,13 @@ export const adminModules = [
     description: 'Browse registered buying agents.',
     icon: 'account-tie',
     target: { kind: 'directory', role: 'agent', route: '/admin/agents' },
+  },
+  {
+    id: 'loan-management',
+    title: 'Loan Management',
+    description: 'Review farmer loan applications, repayment schedules, and payments.',
+    icon: 'bank',
+    target: { kind: 'screen' },
   },
   {
     id: 'cocoa-purchasing',

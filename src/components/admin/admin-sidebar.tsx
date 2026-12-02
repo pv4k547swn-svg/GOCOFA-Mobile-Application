@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 
 import { AuthEntrance } from '@/components/auth/auth-entrance';
+import { CocoaPatternBackground } from '@/components/cocoa-pattern-background';
 import type { AdminDirectoryRole } from '@/lib/admin-api';
 import { adminModules, getAdminModuleReadPermissionKey } from '@/lib/admin-modules';
 import type { AdminModuleDefinition, AdminModuleId } from '@/lib/admin-modules';
@@ -94,6 +95,7 @@ export function AdminSidebar({
       presentationStyle="fullScreen"
       visible={visible}>
       <SafeAreaView style={styles.fullScreenMenu}>
+        <CocoaPatternBackground tone="light" variant="dashboard" />
         <View style={styles.fullScreenMenuHeader}>
           <Image
             accessibilityLabel="Gocofa"
