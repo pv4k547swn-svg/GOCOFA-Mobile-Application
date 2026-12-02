@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentProps, ComponentRef } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CloudinaryImageUploader } from '@/components/cloudinary-image-uploader';
@@ -51,6 +51,7 @@ import type {
 } from '@/lib/product-api';
 import type { AuthUser } from '@/lib/auth-api';
 import type { CloudinaryImage } from '@/lib/cloudinary-api';
+import { getCloudinaryImageUrl } from '@/lib/cloudinary-api';
 
 type MarketplaceTab = 'home' | 'favorites' | 'cart' | 'notifications' | 'settings';
 type DateFilter = 'all' | 'latest' | 'yesterday' | 'this-week';
@@ -128,6 +129,11 @@ function formatAmount(amount: number) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+function formatOrderDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
 function dayStart(date: Date) {
@@ -498,6 +504,11 @@ export function MarketplaceScreen() {
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
   const [cartMessage, setCartMessage] = useState<string | null>(null);
   const [checkoutOrders, setCheckoutOrders] = useState<MarketplaceOrderRequest[]>([]);
+  const [orderHistory, setOrderHistory] = useState<MarketplaceOrderHistoryItem[]>([]);
+  const [unreadOrderCount, setUnreadOrderCount] = useState(0);
+  const [isLoadingOrderHistory, setIsLoadingOrderHistory] = useState(false);
+  const [hasLoadedOrderHistory, setHasLoadedOrderHistory] = useState(false);
+  const [orderHistoryError, setOrderHistoryError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
@@ -522,6 +533,31 @@ export function MarketplaceScreen() {
     }
   }, []);
 
+  const loadOrderHistory = useCallback(async (markAsRead = false) => {
+    if (!sessionToken) return;
+    if (!hasLoadedOrderHistory) setIsLoadingOrderHistory(true);
+    setOrderHistoryError(null);
+    try {
+      const history = await getMarketplaceOrderHistory(sessionToken);
+      setOrderHistory(history.orders);
+      setUnreadOrderCount(history.unreadCount);
+      if (markAsRead && history.unreadCount > 0) {
+        await markMarketplaceOrderHistoryRead(sessionToken);
+        setOrderHistory((current) => current.map((order) => ({ ...order, isUnread: false })));
+        setUnreadOrderCount(0);
+      }
+    } catch (historyError) {
+      setOrderHistoryError(
+        historyError instanceof Error
+          ? historyError.message
+          : 'Unable to load your order notifications.',
+      );
+    } finally {
+      setIsLoadingOrderHistory(false);
+      setHasLoadedOrderHistory(true);
+    }
+  }, [hasLoadedOrderHistory, sessionToken]);
+
   const loadAccount = useCallback(async () => {
     setAccountState('checking');
     setAccountError(null);
@@ -531,6 +567,9 @@ export function MarketplaceScreen() {
       if (!session) {
         setProfile(null);
         setSessionToken(null);
+        setOrderHistory([]);
+        setUnreadOrderCount(0);
+        setHasLoadedOrderHistory(false);
         setAccountState('guest');
         return;
       }
@@ -543,6 +582,9 @@ export function MarketplaceScreen() {
           await clearAuthSession();
           setProfile(null);
           setSessionToken(null);
+          setOrderHistory([]);
+          setUnreadOrderCount(0);
+          setHasLoadedOrderHistory(false);
           setAccountState('guest');
           return;
         }
@@ -568,6 +610,20 @@ export function MarketplaceScreen() {
       setFavorites(nextFavorites);
       setCart(nextCart);
       setTheme(nextTheme);
+      try {
+        const history = await getMarketplaceOrderHistory(session.token);
+        setOrderHistory(history.orders);
+        setUnreadOrderCount(history.unreadCount);
+        setHasLoadedOrderHistory(true);
+        setOrderHistoryError(null);
+      } catch (historyError) {
+        setOrderHistoryError(
+          historyError instanceof Error
+            ? historyError.message
+            : 'Unable to load your order notifications.',
+        );
+        setHasLoadedOrderHistory(true);
+      }
     } catch (accountLoadError) {
       setAccountError(
         accountLoadError instanceof Error
@@ -585,6 +641,14 @@ export function MarketplaceScreen() {
   useEffect(() => {
     void Promise.resolve().then(loadAccount);
   }, [loadAccount]);
+
+  useEffect(() => {
+    if (accountState !== 'user' || !sessionToken) return undefined;
+    const timer = setInterval(() => {
+      void loadOrderHistory(tab === 'notifications');
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [accountState, loadOrderHistory, sessionToken, tab]);
 
   useEffect(() => {
     if (isEditingName) fullNameInputRef.current?.focus();
@@ -666,6 +730,10 @@ export function MarketplaceScreen() {
       setSessionToken(null);
       setFavorites([]);
       setCart([]);
+      setOrderHistory([]);
+      setUnreadOrderCount(0);
+      setHasLoadedOrderHistory(false);
+      setOrderHistoryError(null);
       setAccountState('guest');
       setTab('home');
       setIsPasswordScreen(false);
@@ -785,6 +853,7 @@ export function MarketplaceScreen() {
       const orders = await checkoutMarketplaceCart(sessionToken);
       setCheckoutOrders(orders);
       setCart([]);
+      void loadOrderHistory();
       setCartMessage('Your order requests were submitted. Staff will confirm availability; no payment was taken and stock was not reserved.');
     } catch (checkoutError) {
       setError(
@@ -975,8 +1044,11 @@ export function MarketplaceScreen() {
         <View style={styles.photoWrap}>
           <Image
             accessibilityLabel={`${product.name} cocoa`}
-            source={{ uri: product.photo.secureUrl }}
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            source={{ uri: getCloudinaryImageUrl(product.photo.secureUrl, 800) }}
             style={styles.productPhoto}
+            transition={150}
           />
           <Pressable
             accessibilityRole="button"
@@ -1042,6 +1114,8 @@ export function MarketplaceScreen() {
       ? isPasswordScreen
         ? 'Change password'
         : 'Settings'
+      : tab === 'notifications'
+        ? 'Order notifications'
       : tab === 'favorites'
         ? 'Your favourites'
         : tab === 'cart'
@@ -1052,6 +1126,8 @@ export function MarketplaceScreen() {
       ? isPasswordScreen
         ? 'Use your current password to set a new password.'
         : 'Manage your profile and Marketplace preferences.'
+      : tab === 'notifications'
+        ? 'Order updates and the history of your orders.'
       : tab === 'favorites'
         ? 'Saved cocoa listings are kept with your account.'
         : tab === 'cart'
@@ -1151,6 +1227,93 @@ export function MarketplaceScreen() {
                 </View>
               )}
             </>
+          ) : tab === 'notifications' ? (
+            <View style={styles.orderHistoryList}>
+              {orderHistoryError && (
+                <View accessibilityLiveRegion="polite" style={styles.errorPanel}>
+                  <Text style={styles.errorText}>{orderHistoryError}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void loadOrderHistory(true)}>
+                    <Text style={styles.retryText}>Try again</Text>
+                  </Pressable>
+                </View>
+              )}
+              {isLoadingOrderHistory && orderHistory.length === 0 ? (
+                <View style={styles.statePanel}>
+                  <ActivityIndicator color={palette.primary} size="large" />
+                  <Text style={styles.stateText}>Loading your order history…</Text>
+                </View>
+              ) : orderHistory.length === 0 ? (
+                <View style={styles.statePanel}>
+                  <MaterialDesignIcons color={palette.muted} name="bell-outline" size={30} />
+                  <Text style={styles.emptyTitle}>No orders yet</Text>
+                  <Text style={styles.stateText}>Orders and their status updates will appear here.</Text>
+                </View>
+              ) : (
+                orderHistory.map((order) => {
+                  const statusStyle =
+                    order.status === 'confirmed'
+                      ? styles.orderStatusConfirmed
+                      : order.status === 'rejected'
+                        ? styles.orderStatusRejected
+                        : order.status === 'cancelled'
+                          ? styles.orderStatusCancelled
+                          : styles.orderStatusPending;
+                  const statusTextStyle =
+                    order.status === 'confirmed'
+                      ? styles.orderStatusConfirmedText
+                      : order.status === 'rejected'
+                        ? styles.orderStatusRejectedText
+                        : undefined;
+                  return (
+                    <View
+                      key={order.orderNumber}
+                      style={[
+                        styles.orderHistoryCard,
+                        order.isUnread && styles.orderHistoryCardUnread,
+                      ]}>
+                      {order.isUnread && (
+                        <View style={styles.orderNewBadge}>
+                          <Text style={styles.orderNewBadgeText}>New update</Text>
+                        </View>
+                      )}
+                      <View style={styles.orderHistoryHeading}>
+                        <Text numberOfLines={2} style={styles.orderHistoryProduct}>
+                          {order.productName}
+                        </Text>
+                        <View style={[styles.orderStatusBadge, statusStyle]}>
+                          <Text style={[styles.orderStatusText, statusTextStyle]}>
+                            {order.status}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.orderHistoryNumber}>{order.orderNumber}</Text>
+                      <Text style={styles.orderHistoryDetail}>
+                        {order.quantityKg.toLocaleString(undefined, { maximumFractionDigits: 3 })} kg
+                        {' · '}{formatAmount(order.pricePerKg)} / kg
+                      </Text>
+                      <Text style={styles.orderHistoryDetail}>
+                        Total: {formatAmount(order.totalCost)}
+                      </Text>
+                      <Text style={styles.orderHistoryDate}>
+                        Ordered {formatOrderDate(order.createdAt)}
+                      </Text>
+                      {order.reviewedAt && (
+                        <Text style={styles.orderHistoryDate}>
+                          Updated {formatOrderDate(order.reviewedAt)}
+                        </Text>
+                      )}
+                      {order.rejectionReason && (
+                        <Text style={styles.orderHistoryReason}>
+                          Reason: {order.rejectionReason}
+                        </Text>
+                      )}
+                    </View>
+                  );
+                })
+              )}
+            </View>
           ) : tab === 'cart' ? (
             <View style={styles.cartList}>
               {cartMessage && (
@@ -1186,8 +1349,11 @@ export function MarketplaceScreen() {
                       <View key={code} style={styles.cartCard}>
                         <Image
                           accessibilityLabel={`${item.product.name} cocoa`}
-                          source={{ uri: item.product.photo.secureUrl }}
+                          cachePolicy="memory-disk"
+                          contentFit="cover"
+                          source={{ uri: getCloudinaryImageUrl(item.product.photo.secureUrl, 320) }}
                           style={styles.cartPhoto}
+                          transition={150}
                         />
                         <View style={styles.cartDetails}>
                           <Text numberOfLines={1} style={styles.cartProductName}>{item.product.name}</Text>
@@ -1493,6 +1659,11 @@ export function MarketplaceScreen() {
               return (
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={
+                    item.id === 'notifications' && unreadOrderCount > 0
+                      ? `Notifications, ${unreadOrderCount} unread order updates`
+                      : item.label
+                  }
                   accessibilityState={{ selected: isSelected }}
                   key={item.id}
                   onPress={() => {
@@ -1501,14 +1672,34 @@ export function MarketplaceScreen() {
                     setError(null);
                     setAccountError(null);
                     if (item.id !== 'cart') setCartMessage(null);
+                    if (item.id === 'notifications') void loadOrderHistory(true);
                   }}
                   style={[styles.tabButton, isSelected && styles.tabButtonActive]}>
-                  <MaterialDesignIcons
-                    color={isSelected ? palette.primary : palette.muted}
-                    name={item.icon}
-                    size={22}
-                  />
-                  <Text style={[styles.tabLabel, isSelected && styles.tabLabelActive]}>
+                  {item.id === 'notifications' ? (
+                    <View style={styles.notificationIconWrap}>
+                      <MaterialDesignIcons
+                        color={isSelected ? palette.primary : palette.muted}
+                        name={item.icon}
+                        size={22}
+                      />
+                      {unreadOrderCount > 0 && (
+                        <View style={styles.notificationBadge}>
+                          <Text style={styles.notificationBadgeText}>
+                            {unreadOrderCount > 99 ? '99+' : unreadOrderCount}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  ) : (
+                    <MaterialDesignIcons
+                      color={isSelected ? palette.primary : palette.muted}
+                      name={item.icon}
+                      size={22}
+                    />
+                  )}
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.tabLabel, isSelected && styles.tabLabelActive]}>
                     {item.id === 'cart' && cartCount > 0
                       ? `${item.label} (${cartCount.toLocaleString(undefined, { maximumFractionDigits: 3 })})`
                       : item.label}

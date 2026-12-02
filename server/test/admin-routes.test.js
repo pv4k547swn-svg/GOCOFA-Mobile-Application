@@ -15,6 +15,7 @@ const adminId = '00000000-0000-4000-8000-000000000001';
 const agentRoleId = '00000000-0000-4000-8000-000000000002';
 const agentUserId = '00000000-0000-4000-8000-000000000003';
 const standardUserId = '00000000-0000-4000-8000-000000000004';
+const zeroOrderUserId = '00000000-0000-4000-8000-000000000007';
 const timestamp = '2026-01-01T00:00:00.000Z';
 const agentDirectory = [
   {
@@ -70,6 +71,43 @@ function createMemoryPool() {
       created_at: timestamp,
       updated_at: timestamp,
     },
+    {
+      id: zeroOrderUserId,
+      full_name: 'Zero Order User',
+      email: 'zero-order@example.com',
+      phone: null,
+      role_name: 'user',
+      created_at: timestamp,
+      updated_at: timestamp,
+    },
+  ];
+  const marketplaceOrders = [
+    {
+      buyer_id: standardUserId,
+      order_number: 'GCO-2026-001',
+      product_code: 'COC-001',
+      product_name: 'Grade A Cocoa',
+      quantity_kg: '12.5',
+      price_per_kg: '55',
+      total_cost: '687.5',
+      status: 'pending',
+      created_at: '2026-01-03T10:00:00.000Z',
+      reviewed_at: null,
+      rejection_reason: null,
+    },
+    {
+      buyer_id: standardUserId,
+      order_number: 'GCO-2026-002',
+      product_code: 'COC-002',
+      product_name: 'Grade B Cocoa',
+      quantity_kg: '8',
+      price_per_kg: '40',
+      total_cost: '320',
+      status: 'confirmed',
+      created_at: '2026-01-02T10:00:00.000Z',
+      reviewed_at: '2026-01-02T11:00:00.000Z',
+      rejection_reason: null,
+    },
   ];
   const rolePermissions = new Map([
     ['admin', new Set(permissions.map((item) => item.id))],
@@ -114,6 +152,42 @@ function createMemoryPool() {
           { month: '2026-10', count: 1 },
           { month: '2026-11', count: 1 },
         ];
+        return { rowCount: rows.length, rows };
+      }
+
+      if (sql.includes('LEFT JOIN marketplace_order_requests AS orders')) {
+        const rows = directoryUsers
+          .filter((user) => user.role_name === 'user')
+          .map((user) => {
+            const userOrders = marketplaceOrders.filter((order) => order.buyer_id === user.id);
+            return {
+              id: user.id,
+              full_name: user.full_name,
+              email: user.email,
+              phone: user.phone,
+              created_at: user.created_at,
+              total_orders: userOrders.length,
+              pending_orders: userOrders.filter((order) => order.status === 'pending').length,
+              confirmed_orders: userOrders.filter((order) => order.status === 'confirmed').length,
+              rejected_orders: userOrders.filter((order) => order.status === 'rejected').length,
+              cancelled_orders: userOrders.filter((order) => order.status === 'cancelled').length,
+              last_order_at: userOrders[0]?.created_at ?? null,
+            };
+          });
+        return { rowCount: rows.length, rows };
+      }
+
+      if (sql.includes("WHERE users.id = $1 AND roles.name = 'user'")) {
+        const customer = directoryUsers.find(
+          (user) => user.id === values[0] && user.role_name === 'user',
+        );
+        return { rowCount: customer ? 1 : 0, rows: customer ? [{ id: customer.id }] : [] };
+      }
+
+      if (sql.includes('FROM marketplace_order_requests')) {
+        const rows = marketplaceOrders
+          .filter((order) => order.buyer_id === values[0])
+          .sort((left, right) => right.created_at.localeCompare(left.created_at));
         return { rowCount: rows.length, rows };
       }
 
@@ -300,7 +374,7 @@ test('admins can list users by role and invalid roles are rejected', async (cont
 
   const allUsers = await fetch(baseUrl, { headers });
   assert.equal(allUsers.status, 200);
-  assert.deepEqual((await allUsers.json()).users.map((user) => user.role), ['agent', 'user']);
+  assert.deepEqual((await allUsers.json()).users.map((user) => user.role), ['agent', 'user', 'user']);
 
   const response = await fetch(`${baseUrl}?role=agent`, { headers });
   assert.equal(response.status, 200);
@@ -323,6 +397,72 @@ test('admins can list users by role and invalid roles are rejected', async (cont
 
   const invalidRole = await fetch(`${baseUrl}?role=admin`, { headers });
   assert.equal(invalidRole.status, 400);
+});
+
+test('admins can view customer order summaries and customer-specific order history', async (context) => {
+  const server = createApp(createMemoryPool()).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  context.after(() => new Promise((resolve) => server.close(resolve)));
+
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const baseUrl = `http://127.0.0.1:${address.port}/api/admin/customers`;
+  const adminHeaders = { Authorization: `Bearer ${tokenFor(adminId)}` };
+
+  const response = await fetch(baseUrl, { headers: adminHeaders });
+  assert.equal(response.status, 200);
+  const customers = (await response.json()).customers;
+  assert.equal(customers.length, 2);
+  assert.deepEqual(customers.find((customer) => customer.id === standardUserId), {
+    id: standardUserId,
+    fullName: 'Standard User',
+    email: 'user@example.com',
+    phone: null,
+    createdAt: timestamp,
+    totalOrders: 2,
+    pendingOrders: 1,
+    confirmedOrders: 1,
+    rejectedOrders: 0,
+    cancelledOrders: 0,
+    lastOrderAt: '2026-01-03T10:00:00.000Z',
+  });
+  assert.deepEqual(customers.find((customer) => customer.id === zeroOrderUserId), {
+    id: zeroOrderUserId,
+    fullName: 'Zero Order User',
+    email: 'zero-order@example.com',
+    phone: null,
+    createdAt: timestamp,
+    totalOrders: 0,
+    pendingOrders: 0,
+    confirmedOrders: 0,
+    rejectedOrders: 0,
+    cancelledOrders: 0,
+    lastOrderAt: null,
+  });
+
+  const historyResponse = await fetch(`${baseUrl}/${standardUserId}/orders`, {
+    headers: adminHeaders,
+  });
+  assert.equal(historyResponse.status, 200);
+  const orders = (await historyResponse.json()).orders;
+  assert.deepEqual(orders.map((order) => order.orderNumber), ['GCO-2026-001', 'GCO-2026-002']);
+  assert.equal(orders[0].totalCost, 687.5);
+  assert.equal(orders[1].status, 'confirmed');
+
+  const denied = await fetch(`${baseUrl}/${standardUserId}/orders`, {
+    headers: { Authorization: `Bearer ${tokenFor(agentUserId)}` },
+  });
+  assert.equal(denied.status, 403);
+
+  const nonCustomerHistory = await fetch(`${baseUrl}/${agentUserId}/orders`, {
+    headers: adminHeaders,
+  });
+  assert.equal(nonCustomerHistory.status, 404);
+
+  const invalidCustomerId = await fetch(`${baseUrl}/not-a-uuid/orders`, {
+    headers: adminHeaders,
+  });
+  assert.equal(invalidCustomerId.status, 400);
 });
 
 test('admins can reassign non-admin user roles but cannot assign the admin role', async (context) => {

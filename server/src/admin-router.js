@@ -138,6 +138,82 @@ router.get('/users', async (request, response) => {
   });
 });
 
+router.get('/customers', async (request, response) => {
+  const result = await request.app.locals.pool.query(
+    `SELECT users.id, users.full_name, users.email, users.phone,
+            users.created_at, users.updated_at,
+            COUNT(orders.id)::int AS total_orders,
+            COUNT(orders.id) FILTER (WHERE orders.status = 'pending')::int AS pending_orders,
+            COUNT(orders.id) FILTER (WHERE orders.status = 'confirmed')::int AS confirmed_orders,
+            COUNT(orders.id) FILTER (WHERE orders.status = 'rejected')::int AS rejected_orders,
+            COUNT(orders.id) FILTER (WHERE orders.status = 'cancelled')::int AS cancelled_orders,
+            MAX(orders.created_at) AS last_order_at
+     FROM users
+     JOIN roles ON roles.id = users.role_id
+     LEFT JOIN marketplace_order_requests AS orders ON orders.buyer_id = users.id
+     WHERE roles.name = 'user'
+     GROUP BY users.id
+     ORDER BY users.created_at DESC, users.full_name`,
+  );
+  return response.json({
+    customers: result.rows.map((customer) => ({
+      id: customer.id,
+      fullName: customer.full_name,
+      email: customer.email,
+      phone: customer.phone,
+      createdAt: customer.created_at,
+      totalOrders: Number(customer.total_orders),
+      pendingOrders: Number(customer.pending_orders),
+      confirmedOrders: Number(customer.confirmed_orders),
+      rejectedOrders: Number(customer.rejected_orders),
+      cancelledOrders: Number(customer.cancelled_orders),
+      lastOrderAt: customer.last_order_at,
+    })),
+  });
+});
+
+router.get('/customers/:customerId/orders', async (request, response) => {
+  const { customerId } = request.params;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(customerId)) {
+    return response.status(400).json({ error: 'customerId must be a UUID.' });
+  }
+
+  const customerResult = await request.app.locals.pool.query(
+    `SELECT users.id
+     FROM users
+     JOIN roles ON roles.id = users.role_id
+     WHERE users.id = $1 AND roles.name = 'user'`,
+    [customerId],
+  );
+  if (customerResult.rowCount === 0) {
+    return response.status(404).json({ error: 'Customer not found.' });
+  }
+
+  const result = await request.app.locals.pool.query(
+    `SELECT order_number, product_code, product_name, quantity_kg,
+            price_per_kg, total_cost, status, created_at, reviewed_at,
+            rejection_reason
+     FROM marketplace_order_requests
+     WHERE buyer_id = $1
+     ORDER BY created_at DESC`,
+    [customerId],
+  );
+  return response.json({
+    orders: result.rows.map((order) => ({
+      orderNumber: order.order_number,
+      productCode: order.product_code,
+      productName: order.product_name,
+      quantityKg: Number(order.quantity_kg),
+      pricePerKg: Number(order.price_per_kg),
+      totalCost: Number(order.total_cost),
+      status: order.status,
+      createdAt: order.created_at,
+      reviewedAt: order.reviewed_at,
+      rejectionReason: order.rejection_reason,
+    })),
+  });
+});
+
 router.put('/users/:userId/role', async (request, response) => {
   const { userId } = request.params;
   const { role } = request.body ?? {};

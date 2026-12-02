@@ -13,6 +13,33 @@ export type AdminDirectoryUser = {
   updatedAt: string;
 };
 
+export type AdminCustomer = {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  createdAt: string;
+  totalOrders: number;
+  pendingOrders: number;
+  confirmedOrders: number;
+  rejectedOrders: number;
+  cancelledOrders: number;
+  lastOrderAt: string | null;
+};
+
+export type AdminCustomerOrder = {
+  orderNumber: string;
+  productCode: string;
+  productName: string;
+  quantityKg: number;
+  pricePerKg: number;
+  totalCost: number;
+  status: 'pending' | 'confirmed' | 'rejected' | 'cancelled';
+  createdAt: string;
+  reviewedAt: string | null;
+  rejectionReason: string | null;
+};
+
 export type AdminAnalytics = {
   roleCounts: Record<AdminDirectoryRole, number>;
   monthlyRegistrations: { month: string; count: number }[];
@@ -44,6 +71,17 @@ function isAdminDirectoryRole(value: unknown): value is AdminDirectoryRole {
   return value === 'user' || value === 'agent' || value === 'field_officer';
 }
 
+function isAdminCustomerOrderStatus(
+  value: unknown,
+): value is AdminCustomerOrder['status'] {
+  return (
+    value === 'pending' ||
+    value === 'confirmed' ||
+    value === 'rejected' ||
+    value === 'cancelled'
+  );
+}
+
 function isAdminPermissionAction(value: unknown): value is AdminPermissionAction {
   return value === 'create' || value === 'read' || value === 'update' || value === 'delete';
 }
@@ -70,6 +108,76 @@ function parseAdminDirectoryUser(value: unknown): AdminDirectoryUser {
     role: value.role,
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
+  };
+}
+
+function parseAdminCustomer(value: unknown): AdminCustomer {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.fullName !== 'string' ||
+    !(typeof value.email === 'string' || value.email === null) ||
+    !(typeof value.phone === 'string' || value.phone === null) ||
+    typeof value.createdAt !== 'string' ||
+    typeof value.totalOrders !== 'number' ||
+    !Number.isInteger(value.totalOrders) ||
+    typeof value.pendingOrders !== 'number' ||
+    !Number.isInteger(value.pendingOrders) ||
+    typeof value.confirmedOrders !== 'number' ||
+    !Number.isInteger(value.confirmedOrders) ||
+    typeof value.rejectedOrders !== 'number' ||
+    !Number.isInteger(value.rejectedOrders) ||
+    typeof value.cancelledOrders !== 'number' ||
+    !Number.isInteger(value.cancelledOrders) ||
+    !(typeof value.lastOrderAt === 'string' || value.lastOrderAt === null)
+  ) {
+    throw new Error('The server returned an invalid customer record.');
+  }
+  return {
+    id: value.id,
+    fullName: value.fullName,
+    email: value.email,
+    phone: value.phone,
+    createdAt: value.createdAt,
+    totalOrders: value.totalOrders,
+    pendingOrders: value.pendingOrders,
+    confirmedOrders: value.confirmedOrders,
+    rejectedOrders: value.rejectedOrders,
+    cancelledOrders: value.cancelledOrders,
+    lastOrderAt: value.lastOrderAt,
+  };
+}
+
+function parseAdminCustomerOrder(value: unknown): AdminCustomerOrder {
+  if (
+    !isRecord(value) ||
+    typeof value.orderNumber !== 'string' ||
+    typeof value.productCode !== 'string' ||
+    typeof value.productName !== 'string' ||
+    typeof value.quantityKg !== 'number' ||
+    !Number.isFinite(value.quantityKg) ||
+    typeof value.pricePerKg !== 'number' ||
+    !Number.isFinite(value.pricePerKg) ||
+    typeof value.totalCost !== 'number' ||
+    !Number.isFinite(value.totalCost) ||
+    !isAdminCustomerOrderStatus(value.status) ||
+    typeof value.createdAt !== 'string' ||
+    !(typeof value.reviewedAt === 'string' || value.reviewedAt === null) ||
+    !(typeof value.rejectionReason === 'string' || value.rejectionReason === null)
+  ) {
+    throw new Error('The server returned an invalid customer order.');
+  }
+  return {
+    orderNumber: value.orderNumber,
+    productCode: value.productCode,
+    productName: value.productName,
+    quantityKg: value.quantityKg,
+    pricePerKg: value.pricePerKg,
+    totalCost: value.totalCost,
+    status: value.status,
+    createdAt: value.createdAt,
+    reviewedAt: value.reviewedAt,
+    rejectionReason: value.rejectionReason,
   };
 }
 
@@ -145,6 +253,31 @@ export async function getAdminUsers(token: string): Promise<AdminDirectoryUser[]
   }
 
   return payload.users.map(parseAdminDirectoryUser);
+}
+
+export async function getAdminCustomers(token: string): Promise<AdminCustomer[]> {
+  const payload = await requestAdminJson(token, '/api/admin/customers', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!isRecord(payload) || !Array.isArray(payload.customers)) {
+    throw new Error('The server returned an invalid customer directory response.');
+  }
+  return payload.customers.map(parseAdminCustomer);
+}
+
+export async function getAdminCustomerOrders(
+  token: string,
+  customerId: string,
+): Promise<AdminCustomerOrder[]> {
+  const payload = await requestAdminJson(
+    token,
+    `/api/admin/customers/${encodeURIComponent(customerId)}/orders`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!isRecord(payload) || !Array.isArray(payload.orders)) {
+    throw new Error('The server returned an invalid customer order history response.');
+  }
+  return payload.orders.map(parseAdminCustomerOrder);
 }
 
 export async function createAdminUser(

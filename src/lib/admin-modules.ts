@@ -107,9 +107,9 @@ export const adminModules = [
   {
     id: 'customer-management',
     title: 'Customer Management',
-    description: 'Manage customer profiles and relationships.',
+    description: 'View Marketplace customers and their order history.',
     icon: 'account-multiple',
-    target: { kind: 'placeholder' },
+    target: { kind: 'screen' },
   },
   {
     id: 'order-management',

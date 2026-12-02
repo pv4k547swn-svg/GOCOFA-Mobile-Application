@@ -53,6 +53,7 @@ import { InventoryManagementScreen } from '@/components/admin/inventory-manageme
 import { ModuleAnalyticsPanel } from '@/components/admin/module-analytics-panel';
 import { ProductManagementScreen } from '@/components/admin/product-management-screen';
 import { OrderManagementScreen } from '@/components/admin/order-management-screen';
+import { CustomerManagementScreen } from '@/components/admin/customer-management-screen';
 import { MarketplaceScreen } from '@/components/marketplace/marketplace-screen';
 
 type AdminView = 'dashboard' | AdminDirectoryRole | 'module';
@@ -130,7 +131,11 @@ export function AdminScreen({
       const module = view === 'module' ? getAdminModule(moduleId) : undefined;
       if (
         !isAdmin &&
-        (!module || !profile.permissions.includes(getAdminModuleReadPermissionKey(module.id)))
+        (
+          !module ||
+          module.id === 'customer-management' ||
+          !profile.permissions.includes(getAdminModuleReadPermissionKey(module.id))
+        )
       ) {
         router.replace('/home');
         return;
@@ -659,6 +664,12 @@ export function AdminScreen({
                   token={sessionToken}
                 />
               )}
+
+              {!error &&
+                view === 'module' &&
+                moduleId === 'customer-management' &&
+                sessionToken &&
+                isAdministrator && <CustomerManagementScreen token={sessionToken} />}
 
               {!error && view === 'module' && moduleId === 'product-management' && sessionToken && (
                 <ProductManagementScreen

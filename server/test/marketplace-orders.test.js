@@ -479,6 +479,23 @@ test('customers can view their private order history and clear only their own up
       customer_read_at: null,
     },
   );
+  for (let index = 0; index < 501; index += 1) {
+    pool.orders.push({
+      id: `my-older-order-${index}`,
+      buyer_id: userId,
+      order_number: `GOCOFA-ORD-${String(index + 100).padStart(8, '0')}`,
+      product_code: product.product_code,
+      product_name: product.name,
+      quantity_kg: '1.000',
+      price_per_kg: '8.50',
+      total_cost: '8.50',
+      status: 'pending',
+      created_at: '2025-01-01T10:00:00.000Z',
+      reviewed_at: null,
+      rejection_reason: null,
+      customer_read_at: null,
+    });
+  }
 
   const guestResponse = await fetch(root);
   assert.equal(guestResponse.status, 401);
@@ -491,9 +508,9 @@ test('customers can view their private order history and clear only their own up
   const historyResponse = await fetch(root, { headers: userHeaders });
   assert.equal(historyResponse.status, 200);
   const history = await historyResponse.json();
-  assert.equal(history.orders.length, 2);
+  assert.equal(history.orders.length, 503);
   assert.equal(history.unreadCount, 1);
-  assert.deepEqual(history.orders.map((order) => order.status).sort(), ['confirmed', 'pending']);
+  assert.equal(history.orders.filter((order) => order.status === 'pending').length, 502);
   assert.equal(history.orders.find((order) => order.status === 'confirmed').isUnread, true);
   assert.equal(history.orders.some((order) => order.orderNumber === 'GOCOFA-ORD-00000013'), false);
 

@@ -82,6 +82,7 @@ function buildReceiptHtml(receipt: CocoaReceiptPdfData) {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>GOCOFA Receipt ${escapeHtml(receipt.receiptNumber)}</title>
         <style>
           @page { size: A4; margin: 22mm 18mm; }
           body { color: #17243A; font: 14px Arial, sans-serif; }
@@ -120,6 +121,11 @@ function buildReceiptHtml(receipt: CocoaReceiptPdfData) {
 export async function generateCocoaReceiptPdf(receipt: CocoaReceiptPdfData) {
   const { uri } = await Print.printToFileAsync({ html: buildReceiptHtml(receipt) });
   if (Platform.OS === 'web') return;
+
+  if (Platform.OS === 'android') {
+    await Print.printAsync({ uri });
+    return;
+  }
 
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(uri, {

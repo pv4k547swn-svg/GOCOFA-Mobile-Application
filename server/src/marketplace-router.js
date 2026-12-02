@@ -138,8 +138,7 @@ router.get('/orders/history', ...requireMarketplaceUser, async (request, respons
               ) AS is_unread
        FROM marketplace_order_requests AS customer_orders
        WHERE customer_orders.buyer_id = $1
-       ORDER BY customer_orders.created_at DESC
-       LIMIT 500`,
+       ORDER BY customer_orders.created_at DESC`,
       [request.auth.userId],
     ),
     pool.query(

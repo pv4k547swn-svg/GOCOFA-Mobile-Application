@@ -15,6 +15,29 @@ export type CloudinaryImage = {
 
 export type ImageUploadScope = 'farmer' | 'farm' | 'purchase' | 'product' | 'profile';
 
+export function getCloudinaryImageUrl(secureUrl: string, width: number) {
+  const uploadPath = '/image/upload/';
+  const uploadPathIndex = secureUrl.indexOf(uploadPath);
+  if (!Number.isSafeInteger(width) || width < 1) {
+    throw new RangeError('Image width must be a positive integer.');
+  }
+  if (!secureUrl.startsWith('https://res.cloudinary.com/') || uploadPathIndex === -1) {
+    return secureUrl;
+  }
+
+  const assetPathStart = uploadPathIndex + uploadPath.length;
+  const assetPath = secureUrl.slice(assetPathStart);
+  const firstPathSegment = assetPath.split('/')[0] ?? '';
+  if (
+    firstPathSegment.includes(',') ||
+    /^(?:a|b|c|dpr|e|f|fl|h|q|r|t|w|x|y|z)_/.test(firstPathSegment)
+  ) {
+    return secureUrl;
+  }
+
+  return `${secureUrl.slice(0, assetPathStart)}f_auto,q_auto,w_${width},c_limit/${assetPath}`;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
