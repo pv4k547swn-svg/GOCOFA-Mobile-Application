@@ -1,5 +1,6 @@
 import { getApiBaseUrl } from './api-url';
-import { uploadOfflineImage } from './cloudinary-api';
+import { deleteOfflineImageFile, uploadOfflineImage } from './cloudinary-api';
+import * as Network from 'expo-network';
 import {
   deleteOfflineImage,
   deleteOfflineMutation,
@@ -31,8 +32,10 @@ export class OfflineMutationQueuedError extends Error {
   constructor(
     readonly queueId: string,
     readonly localRecordId: string,
+    message = 'Saved on this device. It will sync when a connection is available.',
+    readonly needsReview = false,
   ) {
-    super('Saved on this device. It will sync when a connection is available.');
+    super(message);
   }
 }
 
@@ -44,6 +47,19 @@ function getBearerToken(options: RequestInit) {
 
 function isQueueableCreate(method: string, pathname: string) {
   return method === 'POST' && queueableCreatePaths.has(pathname);
+}
+
+function normalizeQueueBody(body: string) {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(body);
+  } catch {
+    throw new Error('This new record cannot be queued because its request data is invalid.');
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error('This new record cannot be queued because its request data is invalid.');
+  }
+  return JSON.stringify(payload);
 }
 
 async function fetchWithTimeout(url: string, options: RequestInit) {
@@ -73,42 +89,74 @@ export async function fetchWithOfflineSupport(
 ): Promise<Response> {
   const method = (options.method ?? 'GET').toUpperCase();
   const token = getBearerToken(options);
-  const userId = token ? await getOfflineUserId() : null;
-  const ownerId = userId ?? 'public';
-  const pathname = new URL(url).pathname;
-
-  try {
-    const response = await fetchWithTimeout(url, options);
-    if (response.ok && method === 'GET') {
-      const body = await response.clone().text();
-      const headers = Object.fromEntries(response.headers.entries());
-      await saveCachedResponse(ownerId, url, { body, headers });
-    } else if (response.ok && method !== 'GET' && userId) {
-      await invalidateCachedResponses(userId);
+  let userId: string | null = null;
+  if (token) {
+    try {
+      userId = await getOfflineUserId();
+    } catch (sessionError) {
+      console.warn('Unable to identify the signed-in account for offline storage.', sessionError);
     }
-    return response;
+  }
+  const cacheOwnerId = token ? userId : 'public';
+  const pathname = new URL(url).pathname;
+  const queueRequest = userId && isQueueableCreate(method, pathname) &&
+      typeof options.body === 'string'
+    ? { userId, path: pathname, body: normalizeQueueBody(options.body) }
+    : null;
+  let networkState: Network.NetworkState | null = null;
+  if (queueRequest) {
+    try {
+      networkState = await Network.getNetworkStateAsync();
+    } catch (networkError) {
+      console.warn('Unable to check network connectivity before saving a new record.', networkError);
+    }
+  }
+
+  if (queueRequest && networkState?.isConnected === false) {
+    const queued = await enqueueOfflineMutation(
+      queueRequest.userId,
+      queueRequest.path,
+      queueRequest.body,
+    );
+    throw new OfflineMutationQueuedError(queued.id, queued.localRecordId);
+  }
+
+  const requestOptions = userId && method !== 'GET' && typeof options.body === 'string'
+    ? {
+        ...options,
+        body: JSON.stringify(await remapLocalReferences(JSON.parse(options.body), userId)),
+      }
+    : options;
+
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(url, requestOptions);
   } catch (error) {
     if (method === 'GET') {
-      const cached = await getCachedResponse(ownerId, url);
-      if (cached) return responseFromCache(cached.body, cached.headers);
+      try {
+        const cached = cacheOwnerId ? await getCachedResponse(cacheOwnerId, url) : null;
+        if (cached) return responseFromCache(cached.body, cached.headers);
+      } catch (cacheError) {
+        console.warn('Unable to read the GOCOFA offline cache.', cacheError);
+      }
     }
 
-    if (userId && isQueueableCreate(method, pathname) && typeof options.body === 'string') {
-      let payload: unknown;
-      try {
-        payload = JSON.parse(options.body);
-      } catch {
-        throw new Error('This new record cannot be queued because its request data is invalid.');
-      }
-      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-        throw new Error('This new record cannot be queued because its request data is invalid.');
-      }
-      const queued = await enqueueOfflineMutation(userId, pathname, JSON.stringify(payload));
-      throw new OfflineMutationQueuedError(queued.id, queued.localRecordId);
+    if (queueRequest) {
+      const message = error instanceof Error && error.name === 'AbortError'
+        ? 'The request timed out. Check whether the server saved this record before retrying.'
+        : 'The connection failed after the request started. Check whether the server saved this record before retrying.';
+      const queued = await enqueueOfflineMutation(
+        queueRequest.userId,
+        queueRequest.path,
+        queueRequest.body,
+        'needs_review',
+        message,
+      );
+      throw new OfflineMutationQueuedError(queued.id, queued.localRecordId, message, true);
     }
 
     if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error('The connection is too slow. Your request was not sent; try again when the connection improves.');
+      throw new Error('The request timed out. Check the server before retrying.');
     }
     throw new Error(
       method === 'GET'
@@ -116,6 +164,48 @@ export async function fetchWithOfflineSupport(
         : 'Cannot reach the GOCOFA API. This change requires an internet connection.',
     );
   }
+
+  if (queueRequest && response.status >= 500) {
+    let message = `The server returned ${response.status}; check whether it saved this record before retrying.`;
+    try {
+      const payload: unknown = await response.clone().json();
+      if (
+        typeof payload === 'object' &&
+        payload !== null &&
+        'error' in payload &&
+        typeof payload.error === 'string'
+      ) {
+        message = payload.error;
+      }
+    } catch {
+      // The status remains enough to keep the result reviewable.
+    }
+    const queued = await enqueueOfflineMutation(
+      queueRequest.userId,
+      queueRequest.path,
+      queueRequest.body,
+      'needs_review',
+      message,
+    );
+    throw new OfflineMutationQueuedError(queued.id, queued.localRecordId, message, true);
+  }
+
+  if (response.ok && method === 'GET') {
+    try {
+      const body = await response.clone().text();
+      const headers = Object.fromEntries(response.headers.entries());
+      if (cacheOwnerId) await saveCachedResponse(cacheOwnerId, url, { body, headers });
+    } catch (cacheError) {
+      console.warn('Unable to write the GOCOFA offline cache.', cacheError);
+    }
+  } else if (response.ok && method !== 'GET' && userId) {
+    try {
+      await invalidateCachedResponses(userId);
+    } catch (cacheError) {
+      console.warn('Unable to invalidate the GOCOFA offline cache.', cacheError);
+    }
+  }
+  return response;
 }
 
 function collectOfflineImages(value: unknown, found = new Set<string>()): Set<string> {
@@ -245,10 +335,39 @@ async function syncOneMutation(
   const payload: unknown = await response.json();
   const serverId = getCreatedRecordId(mutation.path, payload);
   if (serverId) await setOfflineIdMapping(userId, mutation.localRecordId, serverId);
-  for (const imageId of imageIds) await deleteOfflineImage(userId, imageId);
   await deleteOfflineMutation(userId, mutation.id);
-  await invalidateCachedResponses(userId);
+  try {
+    await invalidateCachedResponses(userId);
+  } catch (cacheError) {
+    console.warn('Unable to invalidate the GOCOFA offline cache after sync.', cacheError);
+  }
+  for (const imageId of imageIds) {
+    try {
+      const image = await getOfflineImage(userId, imageId);
+      if (image) deleteOfflineImageFile(image);
+      await deleteOfflineImage(userId, imageId);
+    } catch (cleanupError) {
+      console.warn('Unable to clean up a synced offline image.', cleanupError);
+    }
+  }
   return true;
+}
+
+export async function discardOfflineMutation(userId: string, mutationId: string) {
+  const mutation = (await getOfflineMutations(userId)).find((item) => item.id === mutationId);
+  if (mutation) {
+    try {
+      const imageIds = collectOfflineImages(JSON.parse(mutation.body));
+      for (const imageId of imageIds) {
+        const image = await getOfflineImage(userId, imageId);
+        if (image) deleteOfflineImageFile(image);
+        await deleteOfflineImage(userId, imageId);
+      }
+    } catch (cleanupError) {
+      console.warn('Unable to clean up images for a discarded offline record.', cleanupError);
+    }
+  }
+  await deleteOfflineMutation(userId, mutationId);
 }
 
 export async function syncOfflineMutations(token: string, userId: string) {

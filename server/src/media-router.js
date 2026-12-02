@@ -3,6 +3,11 @@ import { Router } from 'express';
 import multer from 'multer';
 
 import { config } from './config.js';
+import {
+  DEFAULT_MAX_DIMENSION,
+  PROFILE_MAX_DIMENSION,
+  optimizeImage,
+} from './image-optimizer.js';
 import { requireAnyPermission, requireAuth } from './middleware/auth.js';
 
 const router = Router();
@@ -57,12 +62,23 @@ function uploadHandler(uploadFolder) {
     }
 
     const { cloudName, apiKey } = config.cloudinary;
+    const optimized = await optimizeImage(request.file.buffer, {
+      maxDimension:
+        uploadFolder === 'gocofa/user-profiles' ? PROFILE_MAX_DIMENSION : DEFAULT_MAX_DIMENSION,
+    });
+    const uploadBuffer = optimized?.buffer ?? request.file.buffer;
+    const uploadType = optimized?.contentType ?? request.file.mimetype;
+    const originalName = request.file.originalname || 'image';
+    const uploadName = optimized
+      ? `${originalName.replace(/\.[^./\\]+$/, '') || 'image'}.${optimized.extension}`
+      : originalName;
+
     const { timestamp, signature } = createUploadSignature(uploadFolder);
     const formData = new FormData();
     formData.append(
       'file',
-      new Blob([request.file.buffer], { type: request.file.mimetype }),
-      request.file.originalname || 'farmer-image',
+      new Blob([uploadBuffer], { type: uploadType }),
+      uploadName,
     );
     formData.append('api_key', apiKey);
     formData.append('folder', uploadFolder);

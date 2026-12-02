@@ -12,7 +12,7 @@ import { Text, TextInput } from '@/components/app-text';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 
 import { CloudinaryImageUploader } from '@/components/cloudinary-image-uploader';
-import type { CloudinaryImage } from '@/lib/cloudinary-api';
+import { getCloudinaryImageUrl, type CloudinaryImage } from '@/lib/cloudinary-api';
 import {
   createFarmer,
   deleteFarmer as deleteFarmerRecord,
@@ -75,6 +75,7 @@ export function FarmerManagementScreen({
   const [reviewing, setReviewing] = useState(false);
   const [submittedFarmer, setSubmittedFarmer] = useState<FarmerRecord | null>(null);
   const [queuedFarmerName, setQueuedFarmerName] = useState<string | null>(null);
+  const [queuedFarmerNeedsReview, setQueuedFarmerNeedsReview] = useState(false);
   const [editingFarmer, setEditingFarmer] = useState<FarmerRecord | null>(null);
   const [isRegistrationModalOpen, setIsRegistrationModalOpen] = useState(false);
   const [farmerToView, setFarmerToView] = useState<FarmerRecord | null>(null);
@@ -238,6 +239,7 @@ export function FarmerManagementScreen({
         ? await updateFarmer(token, editingFarmer.id, input)
         : await createFarmer(token, input);
       setQueuedFarmerName(null);
+      setQueuedFarmerNeedsReview(false);
       setFarmers((current) => editingFarmer
         ? current.map((item) => item.id === farmer.id ? farmer : item)
         : [farmer, ...current.filter((item) => item.id !== farmer.id)]);
@@ -246,6 +248,7 @@ export function FarmerManagementScreen({
     } catch (submitError) {
       if (submitError instanceof OfflineMutationQueuedError) {
         setQueuedFarmerName(fullName.trim());
+        setQueuedFarmerNeedsReview(submitError.needsReview);
         setReviewing(false);
         return;
       }
@@ -271,6 +274,7 @@ export function FarmerManagementScreen({
     setChiefdomId(null);
     setSubmittedFarmer(null);
     setQueuedFarmerName(null);
+    setQueuedFarmerNeedsReview(false);
     setEditingFarmer(null);
     setReviewing(false);
     setFormError(null);
@@ -294,6 +298,7 @@ export function FarmerManagementScreen({
     setReviewing(false);
     setSubmittedFarmer(null);
     setQueuedFarmerName(null);
+    setQueuedFarmerNeedsReview(false);
     setEditingFarmer(null);
     setFormError(null);
   };
@@ -569,14 +574,18 @@ export function FarmerManagementScreen({
                   </View>
                   <Text style={styles.successTitle}>
                     {queuedFarmerName
-                      ? 'Farmer saved on this device'
+                      ? queuedFarmerNeedsReview
+                        ? 'Farmer needs review'
+                        : 'Farmer saved on this device'
                       : editingFarmer
                         ? 'Farmer updated'
                         : 'Farmer registered'}
                   </Text>
                   <Text style={styles.successText}>
                     {queuedFarmerName
-                      ? `${queuedFarmerName} will sync when a connection is available.`
+                      ? queuedFarmerNeedsReview
+                        ? `Check the server for ${queuedFarmerName} before retrying this record.`
+                        : `${queuedFarmerName} will sync when a connection is available.`
                       : editingFarmer
                         ? `${submittedFarmer?.fullName} was updated and returned to pending verification.`
                         : `${submittedFarmer?.fullName} is pending admin verification.`}
@@ -622,7 +631,7 @@ export function FarmerManagementScreen({
                     {profilePhoto && (
                       <Image
                         accessibilityLabel={`${fullName} profile photo`}
-                        source={{ uri: profilePhoto.secureUrl }}
+                        source={{ uri: getCloudinaryImageUrl(profilePhoto.secureUrl, 320) }}
                         style={styles.reviewPhoto}
                       />
                     )}
@@ -776,7 +785,7 @@ export function FarmerManagementScreen({
                     <Text style={styles.label}>Profile photo</Text>
                     <Text style={styles.hint}>Take a new photo or upload an existing image.</Text>
                     <CloudinaryImageUploader
-                      imageUrl={profilePhoto?.secureUrl}
+                      imageUrl={profilePhoto?.secureUrl ? getCloudinaryImageUrl(profilePhoto.secureUrl, 512) : undefined}
                       label="Upload photo"
                       onUploaded={setProfilePhoto}
                       token={token}

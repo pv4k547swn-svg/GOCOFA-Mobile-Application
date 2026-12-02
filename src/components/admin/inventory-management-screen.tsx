@@ -11,6 +11,7 @@ import {
 import { Text } from '@/components/app-text';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 
+import { getCloudinaryImageUrl } from '@/lib/cloudinary-api';
 import { getInventoryReceipts } from '@/lib/inventory-api';
 import type { InventoryReceipt } from '@/lib/inventory-api';
 import type { CocoaMobileMoneyProvider, CocoaPaymentMethod } from '@/lib/cocoa-purchasing-api';
@@ -207,7 +208,7 @@ export function InventoryManagementScreen({ token }: { token: string }) {
                   <Text style={styles.detailText}>Payment proof</Text>
                   <Image
                     accessibilityLabel="Payment proof"
-                    source={{ uri: receipt.paymentProof.secureUrl }}
+                    source={{ uri: getCloudinaryImageUrl(receipt.paymentProof.secureUrl, 800) }}
                     style={styles.inventoryPhoto}
                   />
                 </View>
@@ -217,7 +218,7 @@ export function InventoryManagementScreen({ token }: { token: string }) {
                   <Image
                     accessibilityLabel="Verified cocoa purchase photo"
                     key={photo.publicId}
-                    source={{ uri: photo.secureUrl }}
+                    source={{ uri: getCloudinaryImageUrl(photo.secureUrl, 800) }}
                     style={styles.inventoryPhoto}
                   />
                 ))}

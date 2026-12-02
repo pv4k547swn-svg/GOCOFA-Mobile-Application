@@ -15,7 +15,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { FarmBoundaryMap } from '@/components/admin/farm-boundary-map';
 import { CloudinaryImageUploader } from '@/components/cloudinary-image-uploader';
-import type { CloudinaryImage } from '@/lib/cloudinary-api';
+import { getCloudinaryImageUrl, type CloudinaryImage } from '@/lib/cloudinary-api';
 import {
   createLocalFarmerRecord,
   createFarmer,
@@ -920,7 +920,7 @@ export function CocoaPurchasingScreen({
                     Upload a payment proof photo or screenshot. This is required for Mobile Money and Bank.
                   </Text>
                   <CloudinaryImageUploader
-                    imageUrl={paymentProof?.secureUrl}
+                    imageUrl={paymentProof?.secureUrl ? getCloudinaryImageUrl(paymentProof.secureUrl, 512) : undefined}
                     label={paymentProof ? 'Replace payment proof' : 'Upload payment proof'}
                     onUploaded={(image) => setPaymentProof({
                       secureUrl: image.secureUrl,

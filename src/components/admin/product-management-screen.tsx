@@ -12,7 +12,7 @@ import { Text, TextInput } from '@/components/app-text';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 
 import { CloudinaryImageUploader } from '@/components/cloudinary-image-uploader';
-import type { CloudinaryImage } from '@/lib/cloudinary-api';
+import { getCloudinaryImageUrl, type CloudinaryImage } from '@/lib/cloudinary-api';
 import { OfflineMutationQueuedError } from '@/lib/offline-client';
 import {
   createProduct,
@@ -280,7 +280,7 @@ export function ProductManagementScreen({
                           styles.sourceOption,
                           selectedSourceId === source.receiptId && styles.sourceOptionSelected,
                         ]}>
-                        <Image source={{ uri: source.photo.secureUrl }} style={styles.sourcePhoto} />
+                        <Image source={{ uri: getCloudinaryImageUrl(source.photo.secureUrl, 320) }} style={styles.sourcePhoto} />
                         <View style={styles.sourceCopy}>
                           <Text style={styles.sourceName}>{source.receiptNumber}</Text>
                           <Text style={styles.helpText}>
@@ -318,7 +318,7 @@ export function ProductManagementScreen({
 
               {selectedSource && (
                 <View style={styles.selectedSource}>
-                  <Image source={{ uri: selectedSource.photo.secureUrl }} style={styles.selectedPhoto} />
+                  <Image source={{ uri: getCloudinaryImageUrl(selectedSource.photo.secureUrl, 320) }} style={styles.selectedPhoto} />
                   <View style={styles.selectedSourceCopy}>
                     <Text style={styles.sourceName}>Source: {selectedSource.receiptNumber}</Text>
                     <Text style={styles.helpText}>Farmer: {selectedSource.farmerName}</Text>
@@ -454,7 +454,7 @@ export function ProductManagementScreen({
           }>
           {products.map((product) => (
             <View key={product.id} style={styles.productCard}>
-              <Image source={{ uri: product.photo.secureUrl }} style={styles.productPhoto} />
+              <Image source={{ uri: getCloudinaryImageUrl(product.photo.secureUrl, 320) }} style={styles.productPhoto} />
               <View style={styles.productContent}>
                 <View style={styles.productHeading}>
                   <View style={styles.productTitleGroup}>

@@ -11,16 +11,22 @@ import { useNetworkState } from 'expo-network';
 
 import { getAuthSession, subscribeAuthSession } from '@/lib/auth-session';
 import {
-  deleteOfflineMutation,
   getOfflineMutations,
   subscribeOfflineState,
 } from '@/lib/offline-store';
 import type { OfflineMutation } from '@/lib/offline-store';
-import { retryOfflineMutation, syncOfflineMutations } from '@/lib/offline-client';
+import {
+  discardOfflineMutation,
+  retryOfflineMutation,
+  syncOfflineMutations,
+} from '@/lib/offline-client';
 
 export function OfflineStatus() {
   const network = useNetworkState();
-  const isOnline = network.isInternetReachable ?? network.isConnected ?? false;
+  const networkKnown =
+    typeof network.isConnected === 'boolean' ||
+    typeof network.isInternetReachable === 'boolean';
+  const isOnline = network.isConnected ?? network.isInternetReachable ?? false;
   const [userId, setUserId] = useState<string | null>(null);
   const [mutations, setMutations] = useState<OfflineMutation[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -29,10 +35,16 @@ export function OfflineStatus() {
   const [busyMutationId, setBusyMutationId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const session = await getAuthSession();
-    const currentUserId = session?.user.id ?? null;
-    setUserId(currentUserId);
-    setMutations(currentUserId ? await getOfflineMutations(currentUserId) : []);
+    try {
+      const session = await getAuthSession();
+      const currentUserId = session?.user.id ?? null;
+      setUserId(currentUserId);
+      setMutations(currentUserId ? await getOfflineMutations(currentUserId) : []);
+    } catch (error) {
+      setUserId(null);
+      setMutations([]);
+      setMessage(error instanceof Error ? error.message : 'Unable to read saved offline records.');
+    }
   }, []);
 
   useEffect(() => {
@@ -53,10 +65,16 @@ export function OfflineStatus() {
     if (!isOnline) return;
     let active = true;
     void (async () => {
-      const session = await getAuthSession();
-      if (!session) return;
-      await syncOfflineMutations(session.token, session.user.id);
-      if (active) await refresh();
+      try {
+        const session = await getAuthSession();
+        if (!session) return;
+        await syncOfflineMutations(session.token, session.user.id);
+        if (active) await refresh();
+      } catch (error) {
+        if (active) {
+          setMessage(error instanceof Error ? error.message : 'Unable to sync saved records.');
+        }
+      }
     })();
     return () => {
       active = false;
@@ -88,20 +106,24 @@ export function OfflineStatus() {
       setConfirmedDiscardId(mutation.id);
       return;
     }
-    await deleteOfflineMutation(userId, mutation.id);
-    setConfirmedDiscardId(null);
-    setMessage('Saved record discarded.');
-    if (isOnline) {
-      const session = await getAuthSession();
-      if (session?.user.id === userId) {
-        await syncOfflineMutations(session.token, userId);
+    try {
+      await discardOfflineMutation(userId, mutation.id);
+      setConfirmedDiscardId(null);
+      setMessage('Saved record discarded.');
+      if (isOnline) {
+        const session = await getAuthSession();
+        if (session?.user.id === userId) {
+          await syncOfflineMutations(session.token, userId);
+        }
       }
+      await refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Unable to discard this saved record.');
     }
-    await refresh();
   };
 
   const needsReview = mutations.filter((mutation) => mutation.status === 'needs_review').length;
-  if (!userId && isOnline) return null;
+  if (!userId || !networkKnown) return null;
   if (isOnline && mutations.length === 0) return null;
 
   return (
@@ -151,6 +173,7 @@ export function OfflineStatus() {
                   <Text style={styles.status}>
                     {mutation.status === 'needs_review' ? 'Needs review' : 'Waiting to sync'}
                   </Text>
+                  <Text style={styles.summary}>{recordSummary(mutation)}</Text>
                   {mutation.lastError && (
                     <Text style={styles.error}>{mutation.lastError}</Text>
                   )}
@@ -162,9 +185,21 @@ export function OfflineStatus() {
                   <View style={styles.actions}>
                     <Pressable
                       accessibilityRole="button"
-                      disabled={!isOnline || busyMutationId !== null}
+                      disabled={
+                        !isOnline ||
+                        busyMutationId !== null ||
+                        mutation.id !== mutations[0]?.id
+                      }
                       onPress={() => void runRetry(mutation)}
-                      style={[styles.action, styles.retry, (!isOnline || busyMutationId !== null) && styles.disabled]}>
+                      style={[
+                        styles.action,
+                        styles.retry,
+                        (
+                          !isOnline ||
+                          busyMutationId !== null ||
+                          mutation.id !== mutations[0]?.id
+                        ) && styles.disabled,
+                      ]}>
                       <Text style={styles.retryText}>
                         {busyMutationId === mutation.id ? 'Syncing…' : 'Retry sync'}
                       </Text>
@@ -194,6 +229,31 @@ function recordType(path: string) {
   if (path === '/api/cocoa-purchases') return 'Cocoa purchase';
   if (path === '/api/products') return 'Product';
   return 'Marketplace order';
+}
+
+function recordSummary(mutation: OfflineMutation) {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(mutation.body);
+  } catch {
+    return 'Saved record details are unavailable.';
+  }
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    return 'Saved record details are unavailable.';
+  }
+  const record = payload as Record<string, unknown>;
+  const farmer = typeof record.fullName === 'string' ? record.fullName : null;
+  if (farmer) return farmer;
+  const name = typeof record.name === 'string' ? record.name : null;
+  const productCode = typeof record.productCode === 'string' ? record.productCode : null;
+  const quantity = typeof record.quantityKg === 'string' || typeof record.quantityKg === 'number'
+    ? `${record.quantityKg} kg`
+    : null;
+  const coordinates = typeof record.latitude === 'number' && typeof record.longitude === 'number'
+    ? `${record.latitude.toFixed(5)}, ${record.longitude.toFixed(5)}`
+    : null;
+  return [name ?? productCode, quantity, coordinates].filter(Boolean).join(' · ') ||
+    'Saved record details are available for review.';
 }
 
 const styles = StyleSheet.create({
@@ -240,6 +300,7 @@ const styles = StyleSheet.create({
   },
   recordTitle: { color: '#17243A', fontSize: 15, fontWeight: '700' },
   status: { color: '#68758A', fontSize: 13 },
+  summary: { color: '#17243A', fontSize: 13 },
   error: { color: '#B42318', fontSize: 13 },
   warning: { color: '#8B3E08', fontSize: 12 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 6 },

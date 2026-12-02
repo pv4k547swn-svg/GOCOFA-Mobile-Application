@@ -41,6 +41,17 @@ export function getOfflineDatabase() {
         PRIMARY KEY (user_id, local_id)
       );
     `);
+    const mutationColumns = await database.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(offline_mutations)',
+    );
+    if (!mutationColumns.some((column) => column.name === 'local_record_id')) {
+      await database.execAsync(
+        'ALTER TABLE offline_mutations ADD COLUMN local_record_id TEXT',
+      );
+      await database.runAsync(
+        'UPDATE offline_mutations SET local_record_id = id WHERE local_record_id IS NULL',
+      );
+    }
     return database;
   });
   return databasePromise;

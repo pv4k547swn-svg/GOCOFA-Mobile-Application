@@ -17,6 +17,7 @@ export type CloudinaryImage = {
 };
 
 export type ImageUploadScope = 'farmer' | 'farm' | 'purchase' | 'product' | 'profile';
+const imageUploadTimeoutMs = 12_000;
 
 export function getCloudinaryImageUrl(secureUrl: string, width: number) {
   const uploadPath = '/image/upload/';
@@ -66,18 +67,23 @@ async function postImage(
   const apiUrl = getApiBaseUrl();
   const formData = new FormData();
   formData.append('file', file, fileName);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), imageUploadTimeoutMs);
   let response: Response;
   try {
     response = await fetch(`${apiUrl}${getUploadPath(scope)}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: formData,
+      signal: controller.signal,
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(
       `The image upload request to the Gocofa API at ${apiUrl} failed${reason ? `: ${reason}` : '.'}`,
     );
+  } finally {
+    clearTimeout(timeout);
   }
 
   const payload: unknown = await response.json();
@@ -174,4 +180,10 @@ export async function uploadOfflineImage(
 ): Promise<CloudinaryImage> {
   const file = new File(image.uri);
   return postImage(token, file, image.fileName, image.scope);
+}
+
+export function deleteOfflineImageFile(image: OfflineImage) {
+  if (Platform.OS === 'web') return;
+  const file = new File(image.uri);
+  if (file.exists) file.delete();
 }

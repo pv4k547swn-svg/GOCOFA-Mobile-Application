@@ -176,6 +176,8 @@ export async function enqueueOfflineMutation(
   userId: string,
   path: string,
   body: string,
+  status: OfflineQueueStatus = 'pending',
+  lastError: string | null = null,
 ): Promise<OfflineMutation> {
   const mutation: OfflineMutation = {
     id: makeLocalId(),
@@ -183,9 +185,9 @@ export async function enqueueOfflineMutation(
     userId,
     path,
     body,
-    status: 'pending',
+    status,
     createdAt: new Date().toISOString(),
-    lastError: null,
+    lastError,
   };
   const storage = getWebStorage();
   if (storage) {
@@ -196,15 +198,17 @@ export async function enqueueOfflineMutation(
   const database = await getDatabase();
   await database.runAsync(
     `INSERT INTO offline_mutations (
-       id, local_record_id, user_id, path, body, status, created_at
+       id, local_record_id, user_id, path, body, status, created_at, last_error
      )
-     VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     mutation.id,
     mutation.localRecordId,
     userId,
     path,
     body,
+    status,
     mutation.createdAt,
+    lastError,
   );
   notifyOfflineStateChanged();
   return mutation;
@@ -228,7 +232,7 @@ export async function getOfflineMutations(userId: string): Promise<OfflineMutati
     `SELECT id, local_record_id, user_id, path, body, status, created_at, last_error
      FROM offline_mutations
      WHERE user_id = ?
-     ORDER BY created_at`,
+     ORDER BY created_at, rowid`,
     userId,
   );
   return rows.map((row) => ({

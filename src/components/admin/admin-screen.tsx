@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Text, TextInput } from '@/components/app-text';
+import { CocoaPatternBackground } from '@/components/cocoa-pattern-background';
 import { useRouter } from 'expo-router';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -331,6 +332,7 @@ export function AdminScreen({
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" />
+      <CocoaPatternBackground tone="light" variant="dashboard" />
       <AdminSidebar
         dashboardRoute={isAdministrator ? '/admin' : '/home'}
         isAdmin={isAdministrator}

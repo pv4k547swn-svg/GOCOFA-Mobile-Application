@@ -14,7 +14,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { CloudinaryImageUploader } from '@/components/cloudinary-image-uploader';
 import { FarmBoundaryMap } from '@/components/admin/farm-boundary-map';
-import type { CloudinaryImage } from '@/lib/cloudinary-api';
+import { getCloudinaryImageUrl, type CloudinaryImage } from '@/lib/cloudinary-api';
 import {
   createFarm,
   deleteFarm,
@@ -472,7 +472,7 @@ export function FarmMappingScreen({
           {farms.map((farm) => (
             <View key={farm.id} style={styles.farmCard}>
               {farm.photos[0] ? (
-                <Image source={{ uri: farm.photos[0].secureUrl }} style={styles.farmPhoto} />
+                <Image source={{ uri: getCloudinaryImageUrl(farm.photos[0].secureUrl, 320) }} style={styles.farmPhoto} />
               ) : null}
               <View style={styles.farmCardContent}>
                 <View style={styles.farmTitleRow}>
@@ -744,7 +744,7 @@ export function FarmMappingScreen({
             <Text style={styles.helpText}>Upload 1–5 photos of the farm before submitting.</Text>
             {photos.map((photo) => (
               <View key={photo.publicId} style={styles.photoRow}>
-                <Image source={{ uri: photo.secureUrl }} style={styles.photoThumbnail} />
+                <Image source={{ uri: getCloudinaryImageUrl(photo.secureUrl, 320) }} style={styles.photoThumbnail} />
                 <Text numberOfLines={1} style={styles.photoName}>{photo.publicId}</Text>
                 <Pressable
                   accessibilityRole="button"
@@ -834,7 +834,7 @@ export function FarmMappingScreen({
               ))}
               <View style={styles.detailPhotos}>
                 {farmToView.photos.map((photo) => (
-                  <Image key={photo.publicId} source={{ uri: photo.secureUrl }} style={styles.detailPhoto} />
+                  <Image key={photo.publicId} source={{ uri: getCloudinaryImageUrl(photo.secureUrl, 800) }} style={styles.detailPhoto} />
                 ))}
               </View>
               {farmToView.verificationStatus === 'rejected' && farmToView.rejectionReason && (

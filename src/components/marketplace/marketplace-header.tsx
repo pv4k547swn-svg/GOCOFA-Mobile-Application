@@ -5,6 +5,7 @@ import { Link } from 'expo-router';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 
 import type { AuthUser } from '@/lib/auth-api';
+import { getCloudinaryImageUrl } from '@/lib/cloudinary-api';
 
 type MarketplaceHeaderProps = {
   accountState: 'checking' | 'guest' | 'user';
@@ -81,7 +82,10 @@ export function MarketplaceHeader({
           style={styles.profileButton}>
           <View style={styles.avatar}>
             {profile.profilePhoto?.secureUrl ? (
-              <Image source={{ uri: profile.profilePhoto.secureUrl }} style={styles.avatarImage} />
+              <Image
+                source={{ uri: getCloudinaryImageUrl(profile.profilePhoto.secureUrl, 128) }}
+                style={styles.avatarImage}
+              />
             ) : (
               <MaterialDesignIcons color={primaryColor} name="account-outline" size={22} />
             )}

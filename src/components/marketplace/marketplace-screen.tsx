@@ -14,6 +14,7 @@ import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CloudinaryImageUploader } from '@/components/cloudinary-image-uploader';
+import { CocoaPatternBackground } from '@/components/cocoa-pattern-background';
 import { MarketplaceHeader } from '@/components/marketplace/marketplace-header';
 import {
   AuthApiError,
@@ -1205,6 +1206,10 @@ export function MarketplaceScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <CocoaPatternBackground
+        tone={theme === 'dark' ? 'dark' : 'light'}
+        variant="marketplace"
+      />
       <View style={styles.app}>
         {tab === 'home' && (
           <MarketplaceHeader
@@ -1660,7 +1665,7 @@ export function MarketplaceScreen() {
                 {sessionToken && (
                   <View style={styles.profilePhotoSection}>
                     <CloudinaryImageUploader
-                      imageUrl={profile?.profilePhoto?.secureUrl}
+                      imageUrl={profile?.profilePhoto?.secureUrl ? getCloudinaryImageUrl(profile.profilePhoto.secureUrl, 512) : undefined}
                       onUploaded={handleUploadProfilePhoto}
                       scope="profile"
                       token={sessionToken}
