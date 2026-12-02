@@ -113,11 +113,18 @@ function createMemoryPool() {
     ['admin', new Set(permissions.map((item) => item.id))],
     ['agent', new Set(['00000000-0000-4000-8000-000000000015'])],
   ]);
+  const auditEvents = [];
 
   return {
     rolePermissions,
     users: directoryUsers,
+    auditEvents,
     async query(sql, values = []) {
+      if (sql.includes('INSERT INTO audit_logs')) {
+        auditEvents.push(values);
+        return { rowCount: 1, rows: [{ id: randomUUID() }] };
+      }
+
       if (sql.includes('permissions.resource = $2')) {
         const role = userRoles.get(values[0]);
         const requestedActions = Array.isArray(values[2]) ? values[2] : [values[2]];
@@ -549,6 +556,9 @@ test('admins can create users with a supported role and unique sign-in contact',
   });
   assert.equal('password_hash' in payload.user, false);
   assert.match(pool.users.at(-1).password_hash, /^\$2[aby]\$/);
+  assert.equal(pool.auditEvents.length, 1);
+  assert.equal(pool.auditEvents[0][0], adminId);
+  assert.ok(!JSON.parse(pool.auditEvents[0][6]).includes('password'));
 
   const invalidRole = await fetch(baseUrl, {
     method: 'POST',

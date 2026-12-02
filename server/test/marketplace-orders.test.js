@@ -64,6 +64,10 @@ function createMemoryPool() {
     orders,
     product: testProduct,
     async query(sql, values = []) {
+      if (sql.includes('INSERT INTO audit_logs')) {
+        return { rowCount: 1, rows: [{ id: 'audit-id' }] };
+      }
+
       if (sql.includes('roles.name = $2')) {
         const allowed = roleFor(values[0]) === values[1];
         return { rowCount: allowed ? 1 : 0, rows: allowed ? [{}] : [] };

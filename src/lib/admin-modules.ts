@@ -128,9 +128,9 @@ export const adminModules = [
   {
     id: 'notifications-audit-logs',
     title: 'Notifications & Audit Logs',
-    description: 'Review notifications and audit activity.',
+    description: 'Send alerts, view in-app notifications, and review audit activity.',
     icon: 'clipboard-text-clock',
-    target: { kind: 'placeholder' },
+    target: { kind: 'screen' },
   },
 ] as const satisfies readonly AdminModuleDefinition[];
 

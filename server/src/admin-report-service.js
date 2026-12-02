@@ -249,20 +249,71 @@ const reportDefinitions = [
     id: 'notifications-audit-logs',
     title: 'Notifications & Audit Logs',
     columns: [
-      { key: 'order_number', label: 'Order' },
-      { key: 'customer', label: 'Customer' },
-      { key: 'status', label: 'Notification status' },
-      { key: 'reviewed_at', label: 'Sent' },
-      { key: 'customer_read_at', label: 'Read' },
+      { key: 'record_type', label: 'Record type' },
+      { key: 'title', label: 'Title / action' },
+      { key: 'actor', label: 'Actor' },
+      { key: 'actor_role', label: 'Role' },
+      { key: 'action', label: 'Action' },
+      { key: 'resource', label: 'Resource / audience' },
+      { key: 'details', label: 'Details' },
+      { key: 'created_at', label: 'Date' },
     ],
-    query: `SELECT orders.order_number, users.full_name AS customer,
-                   orders.status, orders.reviewed_at, orders.customer_read_at
+    query: `SELECT 'alert'::text AS record_type,
+                   notifications.title,
+                   notifications.created_by_name AS actor,
+                   COALESCE(roles.name, 'unknown')::text AS actor_role,
+                   'send'::text AS action,
+                   notifications.audience::text AS resource,
+                   jsonb_build_object(
+                     'message', notifications.message,
+                     'recipientCount', COUNT(recipients.user_id),
+                     'readCount', COUNT(recipients.read_at)
+                   )::text AS details,
+                   notifications.created_at
+            FROM notifications
+            LEFT JOIN users ON users.id = notifications.created_by
+            LEFT JOIN roles ON roles.id = users.role_id
+            LEFT JOIN notification_recipients AS recipients
+              ON recipients.notification_id = notifications.id
+            WHERE notifications.created_at >= $1::date
+              AND notifications.created_at < ($2::date + INTERVAL '1 day')
+            GROUP BY notifications.id, roles.name
+            UNION ALL
+            SELECT 'audit'::text AS record_type,
+                   audit_logs.action::text AS title,
+                   audit_logs.actor_name AS actor,
+                   audit_logs.actor_role,
+                   audit_logs.action::text AS action,
+                   audit_logs.resource,
+                   jsonb_build_object(
+                     'route', audit_logs.route_pattern,
+                     'resourceId', audit_logs.resource_id,
+                     'method', audit_logs.request_method,
+                     'statusCode', audit_logs.status_code,
+                     'changedFields', audit_logs.changed_fields
+                   )::text AS details,
+                   audit_logs.created_at
+            FROM audit_logs
+            WHERE audit_logs.created_at >= $1::date
+              AND audit_logs.created_at < ($2::date + INTERVAL '1 day')
+            UNION ALL
+            SELECT 'order_status'::text AS record_type,
+                   orders.order_number AS title,
+                   users.full_name AS actor,
+                   'user'::text AS actor_role,
+                   orders.status::text AS action,
+                   'marketplace_order_requests'::text AS resource,
+                   jsonb_build_object(
+                     'product', orders.product_name,
+                     'readAt', orders.customer_read_at
+                   )::text AS details,
+                   orders.reviewed_at AS created_at
             FROM marketplace_order_requests AS orders
             JOIN users ON users.id = orders.buyer_id
             WHERE orders.status IN ('confirmed', 'rejected')
               AND orders.reviewed_at >= $1::date
               AND orders.reviewed_at < ($2::date + INTERVAL '1 day')
-            ORDER BY orders.reviewed_at DESC, orders.order_number`,
+            ORDER BY created_at DESC, record_type, title`,
   },
 ];
 

@@ -4,6 +4,15 @@ import { Router } from 'express';
 import { requireAdmin, requireAuth } from './middleware/auth.js';
 import { cacheResponse } from './cache.js';
 import { createAdminReport, parseAdminReportInput } from './admin-report-service.js';
+import {
+  createNotification,
+  getAdminAuditLogs,
+  getAdminNotifications,
+  getNotificationRecipients,
+  NotificationInputError,
+  parseCreateNotificationInput,
+  parseListOptions,
+} from './notification-service.js';
 import { parseAdminCreateUserInput, ValidationError } from './validation.js';
 
 const router = Router();
@@ -122,6 +131,65 @@ router.post('/reports', async (request, response) => {
   response.set('Content-Type', result.contentType);
   response.set('Content-Disposition', `attachment; filename="${filename}"`);
   return response.send(result.file);
+});
+
+router.get('/notification-recipients', async (request, response) => {
+  const search = request.query.search ?? '';
+  if (typeof search !== 'string' || search.length > 100) {
+    return response.status(400).json({ error: 'search must be a string no longer than 100 characters.' });
+  }
+  return response.json(
+    await getNotificationRecipients(request.app.locals.pool, search.trim()),
+  );
+});
+
+router.post('/notifications', async (request, response) => {
+  let input;
+  try {
+    input = parseCreateNotificationInput(request.body);
+  } catch (error) {
+    if (error instanceof NotificationInputError) {
+      return response.status(400).json({ error: error.message });
+    }
+    throw error;
+  }
+
+  try {
+    const notification = await createNotification(
+      request.app.locals.pool,
+      request.auth.userId,
+      input,
+    );
+    return response.status(201).json({ notification });
+  } catch (error) {
+    if (error instanceof NotificationInputError) {
+      return response.status(400).json({ error: error.message });
+    }
+    throw error;
+  }
+});
+
+router.get('/notifications', async (request, response) => {
+  const parsed = parseListOptions(request.query);
+  if (parsed.error) return response.status(400).json({ error: parsed.error });
+  return response.json(
+    await getAdminNotifications(request.app.locals.pool, parsed.value),
+  );
+});
+
+router.get('/audit-logs', async (request, response) => {
+  const parsed = parseListOptions(request.query);
+  if (parsed.error) return response.status(400).json({ error: parsed.error });
+  const search = request.query.search ?? '';
+  if (typeof search !== 'string' || search.length > 100) {
+    return response.status(400).json({ error: 'search must be a string no longer than 100 characters.' });
+  }
+  return response.json(
+    await getAdminAuditLogs(request.app.locals.pool, {
+      ...parsed.value,
+      search: search.trim(),
+    }),
+  );
 });
 
 router.get('/users', async (request, response) => {

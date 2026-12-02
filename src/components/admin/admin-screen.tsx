@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthApiError, getCurrentUser } from '@/lib/auth-api';
 import { clearAuthSession, getAuthSession } from '@/lib/auth-session';
@@ -55,6 +55,7 @@ import { ProductManagementScreen } from '@/components/admin/product-management-s
 import { OrderManagementScreen } from '@/components/admin/order-management-screen';
 import { CustomerManagementScreen } from '@/components/admin/customer-management-screen';
 import { ReportAnalyticsScreen } from '@/components/admin/report-analytics-screen';
+import { NotificationAuditScreen } from '@/components/admin/notification-audit-screen';
 import { MarketplaceScreen } from '@/components/marketplace/marketplace-screen';
 
 type AdminView = 'dashboard' | AdminDirectoryRole | 'module';
@@ -679,6 +680,16 @@ export function AdminScreen({
                 sessionToken &&
                 isAdministrator && <ReportAnalyticsScreen token={sessionToken} />}
 
+              {!error &&
+                view === 'module' &&
+                moduleId === 'notifications-audit-logs' &&
+                sessionToken && (
+                  <NotificationAuditScreen
+                    isAdmin={isAdministrator}
+                    token={sessionToken}
+                  />
+                )}
+
               {!error && view === 'module' && moduleId === 'product-management' && sessionToken && (
                 <ProductManagementScreen
                   canCreate={
@@ -710,7 +721,7 @@ export function AdminScreen({
 
               {!error &&
                 view === 'module' &&
-                (!selectedModule || selectedModule.target.kind === 'placeholder') && (
+                !selectedModule && (
                 <View style={styles.modulePlaceholder}>
                   <View style={styles.placeholderIcon}>
                     <MaterialDesignIcons

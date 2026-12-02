@@ -38,6 +38,10 @@ function createMemoryPool() {
   const farmers = [];
   return {
     async query(sql, values = []) {
+      if (sql.includes('INSERT INTO audit_logs')) {
+        return { rowCount: 1, rows: [{ id: 'audit-id' }] };
+      }
+
       if (sql.includes('permissions.resource = $2')) {
         const requestedActions = Array.isArray(values[2]) ? values[2] : [values[2]];
         const allowed =

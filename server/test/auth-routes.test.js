@@ -14,6 +14,10 @@ function createMemoryPool() {
   return {
     users,
     async query(sql, values = []) {
+      if (sql.includes('INSERT INTO audit_logs')) {
+        return { rowCount: 1, rows: [{ id: randomUUID() }] };
+      }
+
       if (sql.includes('INSERT INTO users')) {
         const [fullName, email, phone, passwordHash] = values;
         if (users.some((user) => (email && user.email === email) || (phone && user.phone === phone))) {

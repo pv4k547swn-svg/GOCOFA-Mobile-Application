@@ -52,6 +52,11 @@ import type {
 import type { AuthUser } from '@/lib/auth-api';
 import type { CloudinaryImage } from '@/lib/cloudinary-api';
 import { getCloudinaryImageUrl } from '@/lib/cloudinary-api';
+import {
+  getUserNotifications,
+  markUserNotificationRead,
+} from '@/lib/notification-api';
+import type { UserNotification } from '@/lib/notification-api';
 
 type MarketplaceTab = 'home' | 'favorites' | 'cart' | 'notifications' | 'settings';
 type DateFilter = 'all' | 'latest' | 'yesterday' | 'this-week';
@@ -322,6 +327,9 @@ function getStyles(palette: Palette) {
     orderHistoryDetail: { color: palette.text, fontSize: 12 },
     orderHistoryDate: { color: palette.muted, fontSize: 11 },
     orderHistoryReason: { color: palette.danger, fontSize: 12, lineHeight: 17 },
+    alertMessage: { color: palette.text, fontSize: 13, lineHeight: 19 },
+    alertAction: { color: palette.primary, fontSize: 12, fontWeight: '800' },
+    alertActionButton: { alignSelf: 'flex-start', paddingVertical: 6 },
     orderNewBadge: {
       alignSelf: 'flex-start',
       paddingHorizontal: 8,
@@ -506,6 +514,12 @@ export function MarketplaceScreen() {
   const [checkoutOrders, setCheckoutOrders] = useState<MarketplaceOrderRequest[]>([]);
   const [orderHistory, setOrderHistory] = useState<MarketplaceOrderHistoryItem[]>([]);
   const [unreadOrderCount, setUnreadOrderCount] = useState(0);
+  const [alerts, setAlerts] = useState<UserNotification[]>([]);
+  const [unreadAlertCount, setUnreadAlertCount] = useState(0);
+  const [hasMoreAlerts, setHasMoreAlerts] = useState(false);
+  const [isLoadingAlerts, setIsLoadingAlerts] = useState(false);
+  const [alertError, setAlertError] = useState<string | null>(null);
+  const [busyAlertId, setBusyAlertId] = useState<string | null>(null);
   const [isLoadingOrderHistory, setIsLoadingOrderHistory] = useState(false);
   const [hasLoadedOrderHistory, setHasLoadedOrderHistory] = useState(false);
   const [orderHistoryError, setOrderHistoryError] = useState<string | null>(null);
@@ -517,6 +531,7 @@ export function MarketplaceScreen() {
   const [favoriteBusyCode, setFavoriteBusyCode] = useState<string | null>(null);
   const [cartBusyCode, setCartBusyCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const alertOffsetRef = useRef(0);
   const styles = useMemo(() => getStyles(palettes[theme]), [theme]);
   const palette = palettes[theme];
 
@@ -558,6 +573,45 @@ export function MarketplaceScreen() {
     }
   }, [hasLoadedOrderHistory, sessionToken]);
 
+  const loadAlerts = useCallback(async (reset = true) => {
+    if (!sessionToken) return;
+    const offset = reset ? 0 : alertOffsetRef.current;
+    setIsLoadingAlerts(true);
+    setAlertError(null);
+    try {
+      const page = await getUserNotifications(sessionToken, offset, 30);
+      setAlerts((current) => reset ? page.notifications : [...current, ...page.notifications]);
+      setUnreadAlertCount(page.unreadCount);
+      setHasMoreAlerts(page.hasMore);
+      alertOffsetRef.current = page.nextOffset;
+    } catch (loadError) {
+      setAlertError(
+        loadError instanceof Error ? loadError.message : 'Unable to load your alerts.',
+      );
+    } finally {
+      setIsLoadingAlerts(false);
+    }
+  }, [sessionToken]);
+
+  const markAlertRead = useCallback(async (notification: UserNotification) => {
+    if (!sessionToken || notification.readAt || busyAlertId === notification.id) return;
+    setBusyAlertId(notification.id);
+    setAlertError(null);
+    try {
+      const readAt = await markUserNotificationRead(sessionToken, notification.id);
+      setAlerts((current) => current.map((item) =>
+        item.id === notification.id ? { ...item, readAt } : item,
+      ));
+      setUnreadAlertCount((current) => Math.max(0, current - 1));
+    } catch (readError) {
+      setAlertError(
+        readError instanceof Error ? readError.message : 'Unable to mark the alert as read.',
+      );
+    } finally {
+      setBusyAlertId(null);
+    }
+  }, [busyAlertId, sessionToken]);
+
   const loadAccount = useCallback(async () => {
     setAccountState('checking');
     setAccountError(null);
@@ -569,6 +623,9 @@ export function MarketplaceScreen() {
         setSessionToken(null);
         setOrderHistory([]);
         setUnreadOrderCount(0);
+        setAlerts([]);
+        setUnreadAlertCount(0);
+        alertOffsetRef.current = 0;
         setHasLoadedOrderHistory(false);
         setAccountState('guest');
         return;
@@ -584,6 +641,9 @@ export function MarketplaceScreen() {
           setSessionToken(null);
           setOrderHistory([]);
           setUnreadOrderCount(0);
+          setAlerts([]);
+          setUnreadAlertCount(0);
+          alertOffsetRef.current = 0;
           setHasLoadedOrderHistory(false);
           setAccountState('guest');
           return;
@@ -643,12 +703,18 @@ export function MarketplaceScreen() {
   }, [loadAccount]);
 
   useEffect(() => {
+    if (accountState !== 'user' || !sessionToken) return;
+    void loadAlerts(true);
+  }, [accountState, loadAlerts, sessionToken]);
+
+  useEffect(() => {
     if (accountState !== 'user' || !sessionToken) return undefined;
     const timer = setInterval(() => {
       void loadOrderHistory(tab === 'notifications');
+      void loadAlerts(true);
     }, 30_000);
     return () => clearInterval(timer);
-  }, [accountState, loadOrderHistory, sessionToken, tab]);
+  }, [accountState, loadAlerts, loadOrderHistory, sessionToken, tab]);
 
   useEffect(() => {
     if (isEditingName) fullNameInputRef.current?.focus();
@@ -732,6 +798,9 @@ export function MarketplaceScreen() {
       setCart([]);
       setOrderHistory([]);
       setUnreadOrderCount(0);
+      setAlerts([]);
+      setUnreadAlertCount(0);
+      alertOffsetRef.current = 0;
       setHasLoadedOrderHistory(false);
       setOrderHistoryError(null);
       setAccountState('guest');
@@ -1109,13 +1178,14 @@ export function MarketplaceScreen() {
     0,
   );
   const cartCount = cart.reduce((total, item) => total + item.quantityKg, 0);
+  const unreadNotificationCount = unreadOrderCount + unreadAlertCount;
   const pageTitle =
     tab === 'settings'
       ? isPasswordScreen
         ? 'Change password'
         : 'Settings'
       : tab === 'notifications'
-        ? 'Order notifications'
+        ? 'Notifications'
       : tab === 'favorites'
         ? 'Your favourites'
         : tab === 'cart'
@@ -1127,7 +1197,7 @@ export function MarketplaceScreen() {
         ? 'Use your current password to set a new password.'
         : 'Manage your profile and Marketplace preferences.'
       : tab === 'notifications'
-        ? 'Order updates and the history of your orders.'
+        ? 'Alerts for your account and the complete history of your orders.'
       : tab === 'favorites'
         ? 'Saved cocoa listings are kept with your account.'
         : tab === 'cart'
@@ -1229,6 +1299,82 @@ export function MarketplaceScreen() {
             </>
           ) : tab === 'notifications' ? (
             <View style={styles.orderHistoryList}>
+              <View style={styles.orderHistoryHeading}>
+                <Text style={styles.sectionHeading}>Official alerts</Text>
+                {unreadAlertCount > 0 && (
+                  <Text style={styles.alertAction}>
+                    {unreadAlertCount} unread
+                  </Text>
+                )}
+              </View>
+              {alertError && (
+                <View accessibilityLiveRegion="polite" style={styles.errorPanel}>
+                  <Text style={styles.errorText}>{alertError}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void loadAlerts(true)}>
+                    <Text style={styles.retryText}>Try again</Text>
+                  </Pressable>
+                </View>
+              )}
+              {isLoadingAlerts && alerts.length === 0 ? (
+                <View style={styles.statePanel}>
+                  <ActivityIndicator color={palette.primary} size="large" />
+                  <Text style={styles.stateText}>Loading your alerts…</Text>
+                </View>
+              ) : alerts.length === 0 ? (
+                <View style={styles.statePanel}>
+                  <MaterialDesignIcons color={palette.muted} name="bell-outline" size={30} />
+                  <Text style={styles.emptyTitle}>No alerts yet</Text>
+                  <Text style={styles.stateText}>Messages sent to your account will appear here.</Text>
+                </View>
+              ) : (
+                alerts.map((notification) => (
+                  <View
+                    key={notification.id}
+                    style={[
+                      styles.orderHistoryCard,
+                      !notification.readAt && styles.orderHistoryCardUnread,
+                    ]}>
+                    <View style={styles.orderHistoryHeading}>
+                      <Text style={styles.orderHistoryProduct}>{notification.title}</Text>
+                      {!notification.readAt && (
+                        <View style={styles.orderNewBadge}>
+                          <Text style={styles.orderNewBadgeText}>New</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={styles.alertMessage}>{notification.message}</Text>
+                    <Text style={styles.orderHistoryDate}>
+                      From {notification.createdByName} · {formatOrderDate(notification.createdAt)}
+                    </Text>
+                    {!notification.readAt && (
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={busyAlertId === notification.id}
+                        onPress={() => void markAlertRead(notification)}
+                        style={styles.alertActionButton}>
+                        <Text style={styles.alertAction}>
+                          {busyAlertId === notification.id ? 'Saving…' : 'Mark as read'}
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+                ))
+              )}
+              {hasMoreAlerts && (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isLoadingAlerts}
+                  onPress={() => void loadAlerts(false)}
+                  style={styles.orderButton}>
+                  <Text style={styles.orderButtonText}>
+                    {isLoadingAlerts ? 'Loading…' : 'Load more alerts'}
+                  </Text>
+                </Pressable>
+              )}
+
+              <Text style={styles.sectionHeading}>Order history</Text>
               {orderHistoryError && (
                 <View accessibilityLiveRegion="polite" style={styles.errorPanel}>
                   <Text style={styles.errorText}>{orderHistoryError}</Text>
@@ -1246,7 +1392,7 @@ export function MarketplaceScreen() {
                 </View>
               ) : orderHistory.length === 0 ? (
                 <View style={styles.statePanel}>
-                  <MaterialDesignIcons color={palette.muted} name="bell-outline" size={30} />
+                  <MaterialDesignIcons color={palette.muted} name="clipboard-text-outline" size={30} />
                   <Text style={styles.emptyTitle}>No orders yet</Text>
                   <Text style={styles.stateText}>Orders and their status updates will appear here.</Text>
                 </View>
@@ -1660,8 +1806,8 @@ export function MarketplaceScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={
-                    item.id === 'notifications' && unreadOrderCount > 0
-                      ? `Notifications, ${unreadOrderCount} unread order updates`
+                    item.id === 'notifications' && unreadNotificationCount > 0
+                      ? `Notifications, ${unreadNotificationCount} unread updates`
                       : item.label
                   }
                   accessibilityState={{ selected: isSelected }}
@@ -1672,7 +1818,10 @@ export function MarketplaceScreen() {
                     setError(null);
                     setAccountError(null);
                     if (item.id !== 'cart') setCartMessage(null);
-                    if (item.id === 'notifications') void loadOrderHistory(true);
+                    if (item.id === 'notifications') {
+                      void loadOrderHistory(true);
+                      void loadAlerts(true);
+                    }
                   }}
                   style={[styles.tabButton, isSelected && styles.tabButtonActive]}>
                   {item.id === 'notifications' ? (
@@ -1682,10 +1831,10 @@ export function MarketplaceScreen() {
                         name={item.icon}
                         size={22}
                       />
-                      {unreadOrderCount > 0 && (
+                      {unreadNotificationCount > 0 && (
                         <View style={styles.notificationBadge}>
                           <Text style={styles.notificationBadgeText}>
-                            {unreadOrderCount > 99 ? '99+' : unreadOrderCount}
+                            {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
                           </Text>
                         </View>
                       )}

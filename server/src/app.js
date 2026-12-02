@@ -14,6 +14,8 @@ import productRouter from './product-router.js';
 import marketplaceRouter from './marketplace-router.js';
 import moduleAnalyticsRouter from './module-analytics-router.js';
 import { cacheResponse, invalidateCacheOnWrite } from './cache.js';
+import { auditSuccessfulWrites } from './audit-middleware.js';
+import notificationsRouter from './notifications-router.js';
 
 export function createApp(pool, redis = null) {
   const app = express();
@@ -38,6 +40,7 @@ export function createApp(pool, redis = null) {
   );
   app.use(express.json({ limit: '32kb' }));
   app.use(invalidateCacheOnWrite);
+  app.use(auditSuccessfulWrites(pool));
 
   app.get('/api/health', async (_request, response) => {
     await pool.query('SELECT 1');
@@ -50,6 +53,7 @@ export function createApp(pool, redis = null) {
 
   app.use('/api/auth', authRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/notifications', notificationsRouter);
   app.use('/api/media', mediaRouter);
   app.use('/api/farmers', farmerRouter);
   app.use('/api/farms', farmRouter);
