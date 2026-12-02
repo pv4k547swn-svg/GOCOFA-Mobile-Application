@@ -25,6 +25,7 @@ import {
 } from '@/lib/farm-api';
 import type { FarmInput, FarmRecord, GpsPoint } from '@/lib/farm-api';
 import {
+  createLocalFarmerRecord,
   createFarmer,
   getFarmerChiefdoms,
   getFarmerProvinces,
@@ -36,6 +37,7 @@ import type {
   FarmerRecord,
 } from '@/lib/farmer-api';
 import { captureCurrentLocation } from '@/lib/current-location';
+import { OfflineMutationQueuedError } from '@/lib/offline-client';
 
 const colors = {
   blue: '#123C91',
@@ -287,6 +289,12 @@ export function FarmMappingScreen({
       setEditingFarm(null);
       setFormError(null);
     } catch (submitError) {
+      if (submitError instanceof OfflineMutationQueuedError) {
+        setFormError(null);
+        setIsFormOpen(false);
+        setEditingFarm(null);
+        return;
+      }
       setFormError(submitError instanceof Error ? submitError.message : 'Unable to save farm.');
     } finally {
       setIsSubmitting(false);
@@ -300,8 +308,7 @@ export function FarmMappingScreen({
     }
     setIsCreatingFarmer(true);
     setFormError(null);
-    try {
-      const farmer = await createFarmer(token, {
+    const input = {
         fullName: newFarmerName,
         phoneNumber: newFarmerPhone,
         provinceId: selectedProvinceId,
@@ -311,7 +318,9 @@ export function FarmMappingScreen({
         cooperativeName: newFarmerCooperative,
         profilePhotoUrl: newFarmerPhoto.secureUrl,
         profilePhotoPublicId: newFarmerPhoto.publicId,
-      });
+    };
+    try {
+      const farmer = await createFarmer(token, input);
       setFarmers((current) => [farmer, ...current.filter((item) => item.id !== farmer.id)]);
       setSelectedFarmerId(farmer.id);
       setIsFarmerFormOpen(false);
@@ -322,6 +331,27 @@ export function FarmMappingScreen({
       setNewFarmerCooperative('');
       setNewFarmerPhoto(null);
     } catch (createError) {
+      if (createError instanceof OfflineMutationQueuedError) {
+        const provinceName = provinces.find((province) => province.id === selectedProvinceId)?.name ?? '';
+        const chiefdomName = chiefdoms.find((chiefdom) => chiefdom.id === selectedChiefdomId)?.name ?? '';
+        const farmer = createLocalFarmerRecord(
+          createError.localRecordId,
+          input,
+          provinceName,
+          chiefdomName,
+        );
+        setFarmers((current) => [farmer, ...current.filter((item) => item.id !== farmer.id)]);
+        setSelectedFarmerId(farmer.id);
+        setNewFarmerName('');
+        setNewFarmerPhone('');
+        setNewFarmerDistrict('');
+        setNewFarmerCommunity('');
+        setNewFarmerCooperative('');
+        setNewFarmerPhoto(null);
+        setIsFarmerFormOpen(false);
+        setFormError(null);
+        return;
+      }
       setFormError(createError instanceof Error ? createError.message : 'Unable to register farmer.');
     } finally {
       setIsCreatingFarmer(false);

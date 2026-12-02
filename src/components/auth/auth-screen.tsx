@@ -14,7 +14,14 @@ import { Link, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatSierraLeonePhone, signIn, signUp } from '@/lib/auth-api';
-import { getAuthSession, getSignedInHomeRoute, saveAuthSession } from '@/lib/auth-session';
+import {
+  clearRememberedContact,
+  getAuthSession,
+  getRememberedContact,
+  getSignedInHomeRoute,
+  saveAuthSession,
+  saveRememberedContact,
+} from '@/lib/auth-session';
 
 import { AuthEntrance } from './auth-entrance';
 import { AuthMethodSwitch } from './auth-method-switch';
@@ -36,6 +43,7 @@ export function AuthScreen({ mode }: AuthScreenProps) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -61,6 +69,28 @@ export function AuthScreen({ mode }: AuthScreenProps) {
       active = false;
     };
   }, [router]);
+
+  useEffect(() => {
+    let active = true;
+    void getRememberedContact()
+      .then((remembered) => {
+        if (!active || !remembered) return;
+        setMethod(remembered.method);
+        if (remembered.method === 'email') {
+          setEmail(remembered.value);
+        } else {
+          setPhone(remembered.value);
+        }
+        setRememberMe(true);
+      })
+      .catch(() => {
+        // Remembered contact details are optional; ignore storage failures.
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const contact = method === 'email' ? email.trim() : phone.trim();
 
@@ -103,6 +133,17 @@ export function AuthScreen({ mode }: AuthScreenProps) {
       const session = isSignup
         ? await signUp({ ...credentials, fullName: name })
         : await signIn(credentials);
+      if (!isSignup) {
+        try {
+          if (rememberMe) {
+            await saveRememberedContact({ method, value: contact });
+          } else {
+            await clearRememberedContact();
+          }
+        } catch {
+          // A storage failure should not block an otherwise successful sign-in.
+        }
+      }
       await saveAuthSession(session);
       router.replace(getSignedInHomeRoute(session.user.role));
     } catch (submitError) {
@@ -185,11 +226,32 @@ export function AuthScreen({ mode }: AuthScreenProps) {
                 <AuthTextField
                   autoComplete={isSignup ? 'new-password' : 'current-password'}
                   label="Password"
+                  labelAction={
+                    isSignup
+                      ? undefined
+                      : {
+                          label: 'Forgot password?',
+                          onPress: () => router.push('/forgot-password'),
+                        }
+                  }
                   onChangeText={setPassword}
                   placeholder="Enter your password"
                   secureTextEntry
                   value={password}
                 />
+
+                {!isSignup && (
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: rememberMe }}
+                    onPress={() => setRememberMe((current) => !current)}
+                    style={styles.rememberRow}>
+                    <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
+                      {rememberMe && <Text style={styles.checkboxMark}>✓</Text>}
+                    </View>
+                    <Text style={styles.rememberLabel}>Remember my email or phone number</Text>
+                  </Pressable>
+                )}
 
                 {isSignup && (
                   <AuthTextField
@@ -300,6 +362,37 @@ const styles = StyleSheet.create({
     color: '#202B3D',
     fontSize: 14,
     fontWeight: '600',
+  },
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: -4,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#B7C2D4',
+    borderRadius: 6,
+    backgroundColor: '#FFFFFF',
+  },
+  checkboxChecked: {
+    borderColor: '#123C91',
+    backgroundColor: '#123C91',
+  },
+  checkboxMark: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+    lineHeight: 16,
+  },
+  rememberLabel: {
+    flex: 1,
+    color: '#4A576B',
+    fontSize: 14,
   },
   submitButton: {
     minHeight: 56,

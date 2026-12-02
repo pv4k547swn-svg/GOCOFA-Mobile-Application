@@ -155,6 +155,28 @@ export async function signIn(credentials: Credentials): Promise<AuthSession> {
   return parseAuthSession(payload);
 }
 
+export async function requestPasswordReset(email: string): Promise<string> {
+  const payload = await request('/api/auth/password/forgot', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  });
+  if (!isRecord(payload) || typeof payload.message !== 'string') {
+    throw new Error('The server returned an invalid password reset response.');
+  }
+  return payload.message;
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<string> {
+  const payload = await request('/api/auth/password/reset', {
+    method: 'POST',
+    body: JSON.stringify({ token, newPassword }),
+  });
+  if (!isRecord(payload) || typeof payload.message !== 'string') {
+    throw new Error('The server returned an invalid password reset response.');
+  }
+  return payload.message;
+}
+
 export async function getCurrentUser(token: string): Promise<AuthUser> {
   const payload = await request('/api/auth/me', {
     headers: { Authorization: `Bearer ${token}` },
@@ -165,8 +187,7 @@ export async function getCurrentUser(token: string): Promise<AuthUser> {
   return parseUser(payload.user);
 }
 
-export async function updateUserProfile(
-  token: string,
+export async function updateUserProfile(  token: string,
   input: {
     fullName: string;
     contact?: { method: 'email' | 'phone'; value: string; currentPassword: string };

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { KeyboardTypeOptions, TextInputProps } from 'react-native';
 
 type AuthTextFieldProps = {
@@ -6,6 +6,7 @@ type AuthTextFieldProps = {
   autoComplete?: TextInputProps['autoComplete'];
   keyboardType?: KeyboardTypeOptions;
   label: string;
+  labelAction?: { label: string; onPress: () => void };
   onChangeText: (value: string) => void;
   placeholder: string;
   prefix?: string;
@@ -18,6 +19,7 @@ export function AuthTextField({
   autoComplete,
   keyboardType = 'default',
   label,
+  labelAction,
   onChangeText,
   placeholder,
   prefix,
@@ -26,7 +28,17 @@ export function AuthTextField({
 }: AuthTextFieldProps) {
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>{label}</Text>
+      <View style={styles.labelRow}>
+        <Text style={styles.label}>{label}</Text>
+        {labelAction && (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={labelAction.onPress}>
+            <Text style={styles.labelAction}>{labelAction.label}</Text>
+          </Pressable>
+        )}
+      </View>
       <View style={styles.inputContainer}>
         {prefix && <Text style={styles.prefix}>{prefix}</Text>}
         <TextInput
@@ -50,10 +62,21 @@ const styles = StyleSheet.create({
   container: {
     gap: 8,
   },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
   label: {
     color: '#202B3D',
     fontSize: 14,
     fontWeight: '600',
+  },
+  labelAction: {
+    color: '#123C91',
+    fontSize: 13,
+    fontWeight: '700',
   },
   inputContainer: {
     minHeight: 54,

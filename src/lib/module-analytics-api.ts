@@ -1,5 +1,6 @@
 import { AuthApiError } from './auth-api';
 import { getApiBaseUrl } from './api-url';
+import { fetchWithOfflineSupport } from './offline-client';
 
 export type OperationalAnalyticsModule =
   | 'farmer-management'
@@ -25,11 +26,13 @@ export async function getModuleAnalytics(
   const apiUrl = getApiBaseUrl();
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/analytics/modules/${moduleId}`, {
+    response = await fetchWithOfflineSupport(`${apiUrl}/api/analytics/modules/${moduleId}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
-    throw new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
+  } catch (error) {
+    throw error instanceof Error
+      ? error
+      : new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
   }
   const payload: unknown = await response.json();
   if (!response.ok) {

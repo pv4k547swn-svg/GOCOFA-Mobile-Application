@@ -1,9 +1,12 @@
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { fetch } from 'expo/fetch';
-import { File } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
 
 import { AuthApiError } from './auth-api';
 import { getApiBaseUrl } from './api-url';
+import { getOfflineUserId, saveOfflineImage } from './offline-store';
+import type { OfflineImage } from './offline-store';
 
 export type CloudinaryImage = {
   publicId: string;
@@ -42,28 +45,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export async function uploadImage(
-  token: string,
-  asset: ImagePickerAsset,
-  scope: ImageUploadScope = 'farmer',
-): Promise<CloudinaryImage> {
-  const apiUrl = getApiBaseUrl();
-  const mimeType = asset.mimeType ?? 'image/jpeg';
-  const name = asset.fileName ?? `gocofa-${Date.now()}.${mimeType.split('/')[1] ?? 'jpg'}`;
-  const formData = new FormData();
-  formData.append('file', asset.file ?? new File(asset.uri), name);
-  let response: Response;
-  try {
-    const uploadPath = scope === 'profile'
-      ? '/api/media/profile/upload'
-      : scope === 'farm'
-        ? '/api/media/farms/upload'
-        : scope === 'purchase'
+function getUploadPath(scope: ImageUploadScope) {
+  return scope === 'profile'
+    ? '/api/media/profile/upload'
+    : scope === 'farm'
+      ? '/api/media/farms/upload'
+      : scope === 'purchase'
         ? '/api/media/purchases/upload'
         : scope === 'product'
           ? '/api/media/products/upload'
           : '/api/media/upload';
-    response = await fetch(`${apiUrl}${uploadPath}`, {
+}
+
+async function postImage(
+  token: string,
+  file: Blob,
+  fileName: string,
+  scope: ImageUploadScope,
+): Promise<CloudinaryImage> {
+  const apiUrl = getApiBaseUrl();
+  const formData = new FormData();
+  formData.append('file', file, fileName);
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}${getUploadPath(scope)}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: formData,
@@ -100,4 +105,73 @@ export async function uploadImage(
     height: payload.height,
     format: payload.format,
   };
+}
+
+async function stageOfflineImage(
+  asset: ImagePickerAsset,
+  scope: Exclude<ImageUploadScope, 'profile'>,
+  originalError: unknown,
+): Promise<CloudinaryImage> {
+  if (Platform.OS === 'web') {
+    throw originalError;
+  }
+  const userId = await getOfflineUserId();
+  if (!userId) throw originalError;
+
+  const mimeType = asset.mimeType ?? 'image/jpeg';
+  const extension = mimeType.split('/')[1] ?? 'jpg';
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const fileName = asset.fileName ?? `gocofa-${id}.${extension}`;
+  const directory = new Directory(Paths.document, 'gocofa-offline-media');
+  directory.create({ intermediates: true, idempotent: true });
+  const source = new File(asset.uri);
+  const destination = new File(directory, `${id}-${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`);
+  await source.copy(destination);
+
+  const image: OfflineImage = {
+    id,
+    userId,
+    uri: destination.uri,
+    fileName,
+    mimeType,
+    scope,
+  };
+  await saveOfflineImage(image);
+  return {
+    publicId: `offline:${id}`,
+    secureUrl: `offline://${id}`,
+    width: asset.width,
+    height: asset.height,
+    format: extension,
+  };
+}
+
+export async function uploadImage(
+  token: string,
+  asset: ImagePickerAsset,
+  scope: ImageUploadScope = 'farmer',
+): Promise<CloudinaryImage> {
+  const mimeType = asset.mimeType ?? 'image/jpeg';
+  const name = asset.fileName ?? `gocofa-${Date.now()}.${mimeType.split('/')[1] ?? 'jpg'}`;
+  try {
+    return await postImage(token, asset.file ?? new File(asset.uri), name, scope);
+  } catch (error) {
+    if (
+      !(error instanceof AuthApiError) &&
+      scope !== 'profile' &&
+      error instanceof Error &&
+      error.message.includes('image upload request')
+    ) {
+      return stageOfflineImage(asset, scope, error);
+    }
+    throw error;
+  }
+}
+
+export async function uploadOfflineImage(
+  token: string,
+  image: OfflineImage,
+): Promise<CloudinaryImage> {
+  const file = new File(image.uri);
+  return postImage(token, file, image.fileName, image.scope);
 }

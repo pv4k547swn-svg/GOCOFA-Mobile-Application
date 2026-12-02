@@ -5,6 +5,7 @@ import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AnimatedLauncher } from '@/components/animated-launcher';
+import { OfflineStatus } from '@/components/offline-status';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -16,6 +17,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <View onLayout={handleLayout} style={styles.container}>
+        <OfflineStatus />
         <Stack screenOptions={{ headerShown: false }} />
         <AnimatedLauncher />
       </View>

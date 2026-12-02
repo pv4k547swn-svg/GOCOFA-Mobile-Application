@@ -1,5 +1,6 @@
 import { AuthApiError } from './auth-api';
 import { getApiBaseUrl } from './api-url';
+import { fetchWithOfflineSupport, OfflineMutationQueuedError } from './offline-client';
 
 export type FarmerProvince = {
   id: number;
@@ -45,6 +46,33 @@ export type CreateFarmerInput = {
   cooperativeName: string;
 };
 
+export function createLocalFarmerRecord(
+  id: string,
+  input: CreateFarmerInput,
+  provinceName: string,
+  chiefdomName: string,
+): FarmerRecord {
+  const timestamp = new Date().toISOString();
+  return {
+    id,
+    fullName: input.fullName,
+    phoneNumber: input.phoneNumber,
+    provinceId: input.provinceId,
+    provinceName,
+    district: input.district,
+    chiefdomId: input.chiefdomId,
+    chiefdomName,
+    community: input.community,
+    profilePhotoUrl: '',
+    profilePhotoPublicId: input.profilePhotoPublicId,
+    cooperativeName: input.cooperativeName,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    verificationStatus: 'pending',
+    rejectionReason: null,
+  };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -61,7 +89,7 @@ async function requestFarmerJson(
   const apiUrl = getApiBaseUrl();
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, {
+    response = await fetchWithOfflineSupport(`${apiUrl}${path}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -69,8 +97,11 @@ async function requestFarmerJson(
         ...options.headers,
       },
     });
-  } catch {
-    throw new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
+  } catch (error) {
+    if (error instanceof OfflineMutationQueuedError) throw error;
+    throw error instanceof Error
+      ? error
+      : new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
   }
 
   const payload: unknown = await response.json();

@@ -2,13 +2,16 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 import { config } from './config.js';
+import { sendPasswordResetEmail } from './email.js';
 import { requireAuth } from './middleware/auth.js';
 import {
   parseLoginInput,
   parsePasswordChangeInput,
+  parsePasswordResetInput,
+  parsePasswordResetRequestInput,
   parseSignupInput,
   parseUserProfileInput,
   parseUserProfilePhotoInput,
@@ -26,6 +29,29 @@ const authRateLimit = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many authentication attempts. Try again later.' },
 });
+
+const passwordResetRequestRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many password reset attempts. Try again later.' },
+});
+
+const passwordResetRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many password reset attempts. Try again later.' },
+});
+
+const passwordResetMessage =
+  'If an account matches those details, a password reset link has been sent.';
+
+function hashResetToken(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
 
 function createToken(userId) {
   return jwt.sign({}, config.jwtSecret, {
@@ -132,6 +158,120 @@ router.post('/login', authRateLimit, async (request, response) => {
 
   const user = safeUser(row);
   return response.json({ token: createToken(user.id), user });
+});
+
+router.post('/password/forgot', passwordResetRequestRateLimit, async (request, response) => {
+  let input;
+  try {
+    input = parsePasswordResetRequestInput(request.body);
+  } catch (error) {
+    if (validationResponse(error, response)) return;
+    throw error;
+  }
+
+  const contactColumn = input.email === null ? 'phone' : 'email';
+  const contactValue = input.email ?? input.phone;
+  const result = await request.app.locals.pool.query(
+    `SELECT id, full_name, email
+     FROM users
+     WHERE ${contactColumn} = $1`,
+    [contactValue],
+  );
+  const user = result.rows[0];
+
+  // Always return the same response so the endpoint cannot be used to discover accounts.
+  if (!user || !user.email) {
+    if (user && !user.email) {
+      console.info(
+        `Password reset requested for phone-only account ${user.id}; an email address is required to deliver the link.`,
+      );
+    }
+    return response.json({ message: passwordResetMessage });
+  }
+
+  const token = randomBytes(32).toString('hex');
+  await request.app.locals.pool.query(
+    `WITH cleared AS (
+       DELETE FROM password_reset_tokens WHERE user_id = $1
+     )
+     INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+     VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
+    [user.id, hashResetToken(token)],
+  );
+
+  try {
+    await sendPasswordResetEmail({ user, token });
+  } catch (error) {
+    console.error(
+      'Unable to send password reset email:',
+      error instanceof Error ? error.message : 'Unknown error',
+    );
+  }
+
+  return response.json({ message: passwordResetMessage });
+});
+
+router.post('/password/reset', passwordResetRateLimit, async (request, response) => {
+  let input;
+  try {
+    input = parsePasswordResetInput(request.body);
+  } catch (error) {
+    if (validationResponse(error, response)) return;
+    throw error;
+  }
+
+  const tokenResult = await request.app.locals.pool.query(
+    `SELECT tokens.user_id, users.password_hash
+     FROM password_reset_tokens AS tokens
+     JOIN users ON users.id = tokens.user_id
+     WHERE tokens.token_hash = $1
+       AND tokens.used_at IS NULL
+       AND tokens.expires_at > NOW()`,
+    [hashResetToken(input.token)],
+  );
+  const token = tokenResult.rows[0];
+  if (!token) {
+    return response.status(400).json({
+      error: 'This password reset link is invalid or has expired.',
+    });
+  }
+
+  if (await bcrypt.compare(input.newPassword, token.password_hash)) {
+    return response.status(400).json({
+      error: 'Choose a new password different from your current password.',
+    });
+  }
+
+  const consumed = await request.app.locals.pool.query(
+    `UPDATE password_reset_tokens
+     SET used_at = NOW()
+     WHERE token_hash = $1
+       AND used_at IS NULL
+       AND expires_at > NOW()
+     RETURNING user_id`,
+    [hashResetToken(input.token)],
+  );
+  if (consumed.rowCount === 0) {
+    return response.status(400).json({
+      error: 'This password reset link is invalid or has expired.',
+    });
+  }
+
+  const passwordHash = await bcrypt.hash(input.newPassword, passwordCost);
+  await request.app.locals.pool.query(
+    'UPDATE users SET password_hash = $2 WHERE id = $1',
+    [token.user_id, passwordHash],
+  );
+  await request.app.locals.pool.query(
+    `UPDATE password_reset_tokens
+     SET used_at = COALESCE(used_at, NOW())
+     WHERE user_id = $1`,
+    [token.user_id],
+  );
+
+  return response.json({
+    message: 'Your password has been reset. You can now log in.',
+  });
 });
 
 router.get('/me', requireAuth, async (request, response) => {

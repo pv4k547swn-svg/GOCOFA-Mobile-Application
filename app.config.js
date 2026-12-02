@@ -6,6 +6,7 @@ module.exports = ({ config }) => {
     plugins: [
       ...(config.plugins ?? []),
       'expo-sharing',
+      'expo-sqlite',
       ...(androidGoogleMapsApiKey
         ? [['react-native-maps', { androidGoogleMapsApiKey }]]
         : []),

@@ -1,5 +1,6 @@
 import { AuthApiError } from './auth-api';
 import { getApiBaseUrl } from './api-url';
+import { fetchWithOfflineSupport, OfflineMutationQueuedError } from './offline-client';
 import type { CloudinaryImage } from './cloudinary-api';
 
 export type ProductVerificationStatus = 'pending' | 'verified' | 'rejected';
@@ -221,7 +222,7 @@ async function requestProductJson(
   const apiUrl = getApiBaseUrl();
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, {
+    response = await fetchWithOfflineSupport(`${apiUrl}${path}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -229,8 +230,11 @@ async function requestProductJson(
         ...options.headers,
       },
     });
-  } catch {
-    throw new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
+  } catch (error) {
+    if (error instanceof OfflineMutationQueuedError) throw error;
+    throw error instanceof Error
+      ? error
+      : new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
   }
   const payload: unknown = await response.json();
   if (!response.ok) {
@@ -452,9 +456,11 @@ export async function getMarketplaceProducts(): Promise<MarketplaceProduct[]> {
   const apiUrl = getApiBaseUrl();
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/marketplace/products`);
-  } catch {
-    throw new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
+    response = await fetchWithOfflineSupport(`${apiUrl}/api/marketplace/products`);
+  } catch (error) {
+    throw error instanceof Error
+      ? error
+      : new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
   }
   const payload: unknown = await response.json();
   if (!response.ok) {

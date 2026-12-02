@@ -1,5 +1,6 @@
 import { AuthApiError } from './auth-api';
 import { getApiBaseUrl } from './api-url';
+import { fetchWithOfflineSupport } from './offline-client';
 import type {
   CocoaMobileMoneyProvider,
   CocoaPaymentMethod,
@@ -46,11 +47,13 @@ export async function getInventoryReceipts(token: string): Promise<InventorySumm
 
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/inventory`, {
+    response = await fetchWithOfflineSupport(`${apiUrl}/api/inventory`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
-    throw new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
+  } catch (error) {
+    throw error instanceof Error
+      ? error
+      : new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
   }
 
   const payload: unknown = await response.json();

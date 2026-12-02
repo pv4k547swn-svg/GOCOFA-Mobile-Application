@@ -1,5 +1,6 @@
 import { AuthApiError } from './auth-api';
 import { getApiBaseUrl } from './api-url';
+import { fetchWithOfflineSupport } from './offline-client';
 
 export type NotificationAudience = 'all' | 'selected';
 export type NotificationAccountRole = 'admin' | 'user' | 'agent' | 'field_officer';
@@ -201,7 +202,7 @@ async function requestNotificationJson(
   const apiUrl = getApiBaseUrl();
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, {
+    response = await fetchWithOfflineSupport(`${apiUrl}${path}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -209,8 +210,10 @@ async function requestNotificationJson(
         ...options.headers,
       },
     });
-  } catch {
-    throw new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
+  } catch (error) {
+    throw error instanceof Error
+      ? error
+      : new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
   }
 
   const payload: unknown = await response.json();

@@ -14,6 +14,16 @@ export const config = {
     apiKey: process.env.CLOUDINARY_API_KEY?.trim() ?? '',
     apiSecret: process.env.CLOUDINARY_API_SECRET?.trim() ?? '',
   },
+  mail: {
+    host: process.env.SMTP_HOST?.trim() ?? '',
+    port: Number(process.env.SMTP_PORT ?? 587),
+    secure: process.env.SMTP_SECURE === 'true',
+    user: process.env.SMTP_USER?.trim() ?? '',
+    password: process.env.SMTP_PASSWORD ?? '',
+    from: process.env.SMTP_FROM?.trim() ?? '',
+    passwordResetUrl:
+      process.env.PASSWORD_RESET_URL?.trim() || 'gocofa://reset-password',
+  },
   clientOrigins: (process.env.CLIENT_ORIGIN ?? 'http://localhost:8081')
     .split(',')
     .map((origin) => origin.trim())
@@ -32,5 +42,17 @@ export function assertConfig() {
     config.jwtSecret.startsWith('replace-this-with-a-random-secret')
   ) {
     throw new Error('JWT_SECRET must be at least 32 bytes.');
+  }
+  if (config.mail.host) {
+    if (
+      !Number.isInteger(config.mail.port) ||
+      config.mail.port < 1 ||
+      config.mail.port > 65535
+    ) {
+      throw new Error('SMTP_PORT must be a valid TCP port.');
+    }
+    if (!config.mail.from) {
+      throw new Error('SMTP_FROM must be set when SMTP_HOST is configured.');
+    }
   }
 }

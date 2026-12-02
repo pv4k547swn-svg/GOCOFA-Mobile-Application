@@ -4,7 +4,14 @@ import * as SecureStore from 'expo-secure-store';
 import type { AuthSession } from './auth-api';
 
 const sessionKey = 'gocofa.auth-session';
+const rememberedContactKey = 'gocofa.remembered-contact';
 let webSession: string | null = null;
+let webRememberedContact: string | null = null;
+
+export type RememberedContact = {
+  method: 'email' | 'phone';
+  value: string;
+};
 
 export function getSignedInHomeRoute(role: string): '/admin' | '/home' | '/marketplace' {
   if (role === 'admin') return '/admin';
@@ -78,4 +85,59 @@ export async function clearAuthSession() {
     return;
   }
   await SecureStore.deleteItemAsync(sessionKey);
+}
+
+function isRememberedContact(value: unknown): value is RememberedContact {
+  return (
+    isRecord(value) &&
+    (value.method === 'email' || value.method === 'phone') &&
+    typeof value.value === 'string' &&
+    value.value.length > 0
+  );
+}
+
+async function readRememberedContactValue() {
+  return Platform.OS === 'web'
+    ? webRememberedContact
+    : SecureStore.getItemAsync(rememberedContactKey);
+}
+
+async function writeRememberedContactValue(value: string | null) {
+  if (Platform.OS === 'web') {
+    webRememberedContact = value;
+    return;
+  }
+  if (value === null) {
+    await SecureStore.deleteItemAsync(rememberedContactKey);
+    return;
+  }
+  await SecureStore.setItemAsync(rememberedContactKey, value);
+}
+
+export async function saveRememberedContact(contact: RememberedContact) {
+  await writeRememberedContactValue(JSON.stringify(contact));
+}
+
+export async function clearRememberedContact() {
+  await writeRememberedContactValue(null);
+}
+
+export async function getRememberedContact(): Promise<RememberedContact | null> {
+  const value = await readRememberedContactValue();
+  if (value === null) {
+    return null;
+  }
+
+  let contact: unknown;
+  try {
+    contact = JSON.parse(value);
+  } catch {
+    await clearRememberedContact();
+    return null;
+  }
+  if (!isRememberedContact(contact)) {
+    await clearRememberedContact();
+    return null;
+  }
+  return contact;
 }

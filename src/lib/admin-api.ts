@@ -1,5 +1,6 @@
 import { AuthApiError } from './auth-api';
 import { getApiBaseUrl } from './api-url';
+import { fetchWithOfflineSupport } from './offline-client';
 
 export type AdminDirectoryRole = 'user' | 'agent' | 'field_officer';
 
@@ -189,15 +190,17 @@ async function requestAdminJson(
   const apiUrl = getApiBaseUrl();
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, {
+    response = await fetchWithOfflineSupport(`${apiUrl}${path}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
         ...options.headers,
       },
     });
-  } catch {
-    throw new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
+  } catch (error) {
+    throw error instanceof Error
+      ? error
+      : new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
   }
 
   const payload: unknown = await response.json();
@@ -217,11 +220,13 @@ export async function getAdminDirectory(
   const apiUrl = getApiBaseUrl();
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/admin/users?role=${role}`, {
+    response = await fetchWithOfflineSupport(`${apiUrl}/api/admin/users?role=${role}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
-    throw new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
+  } catch (error) {
+    throw error instanceof Error
+      ? error
+      : new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
   }
 
   const payload: unknown = await response.json();
@@ -330,11 +335,13 @@ export async function getAdminAnalytics(token: string): Promise<AdminAnalytics> 
   const apiUrl = getApiBaseUrl();
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}/api/admin/analytics`, {
+    response = await fetchWithOfflineSupport(`${apiUrl}/api/admin/analytics`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
-    throw new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
+  } catch (error) {
+    throw error instanceof Error
+      ? error
+      : new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
   }
 
   const payload: unknown = await response.json();

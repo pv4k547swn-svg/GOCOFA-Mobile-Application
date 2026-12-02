@@ -586,3 +586,19 @@ export function parseLoginInput(value) {
     password: validatePassword(body.password, false),
   };
 }
+
+export function parsePasswordResetRequestInput(value) {
+  return validateContact(requireRecord(value));
+}
+
+export function parsePasswordResetInput(value) {
+  const body = requireRecord(value);
+  const token = typeof body.token === 'string' ? body.token.trim() : '';
+  if (!/^[0-9a-f]{64}$/i.test(token)) {
+    throw new ValidationError('This password reset link is invalid or has expired.');
+  }
+  return {
+    token,
+    newPassword: validatePassword(body.newPassword, true),
+  };
+}

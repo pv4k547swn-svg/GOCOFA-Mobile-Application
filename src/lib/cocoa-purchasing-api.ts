@@ -1,5 +1,6 @@
 import { AuthApiError } from './auth-api';
 import { getApiBaseUrl } from './api-url';
+import { fetchWithOfflineSupport, OfflineMutationQueuedError } from './offline-client';
 
 export type CocoaPurchaseStatus = 'pending' | 'verified' | 'rejected';
 export type CocoaPaymentMethod = 'cash' | 'mobile_money' | 'bank';
@@ -79,7 +80,7 @@ async function requestPurchaseJson(
   const apiUrl = getApiBaseUrl();
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, {
+    response = await fetchWithOfflineSupport(`${apiUrl}${path}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -87,8 +88,11 @@ async function requestPurchaseJson(
         ...options.headers,
       },
     });
-  } catch {
-    throw new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
+  } catch (error) {
+    if (error instanceof OfflineMutationQueuedError) throw error;
+    throw error instanceof Error
+      ? error
+      : new Error(`Cannot reach the Gocofa API at ${apiUrl}. Check that the server is running.`);
   }
 
   const payload: unknown = await response.json();

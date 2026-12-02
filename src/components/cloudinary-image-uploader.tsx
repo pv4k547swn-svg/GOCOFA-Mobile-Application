@@ -95,7 +95,12 @@ export function CloudinaryImageUploader({
       setIsUploading(true);
       const uploadedImage = await uploadImage(token, asset, scope);
       await onUploaded(uploadedImage);
-      setSelectedPreview({ basedOnUrl: imageUrl ?? null, uri: uploadedImage.secureUrl });
+      setSelectedPreview({
+        basedOnUrl: imageUrl ?? null,
+        uri: uploadedImage.secureUrl.startsWith('offline://')
+          ? asset.uri
+          : uploadedImage.secureUrl,
+      });
     } catch (uploadError) {
       setSelectedPreview(null);
       setError(uploadError instanceof Error ? uploadError.message : 'Unable to upload this image.');

@@ -24,6 +24,7 @@ import {
   updateFarmerVerification,
 } from '@/lib/farmer-api';
 import type { FarmerChiefdom, FarmerProvince, FarmerRecord } from '@/lib/farmer-api';
+import { OfflineMutationQueuedError } from '@/lib/offline-client';
 
 const colors = {
   blue: '#123C91',
@@ -74,6 +75,7 @@ export function FarmerManagementScreen({
   >(null);
   const [reviewing, setReviewing] = useState(false);
   const [submittedFarmer, setSubmittedFarmer] = useState<FarmerRecord | null>(null);
+  const [queuedFarmerName, setQueuedFarmerName] = useState<string | null>(null);
   const [editingFarmer, setEditingFarmer] = useState<FarmerRecord | null>(null);
   const [isRegistrationModalOpen, setIsRegistrationModalOpen] = useState(false);
   const [farmerToView, setFarmerToView] = useState<FarmerRecord | null>(null);
@@ -236,12 +238,18 @@ export function FarmerManagementScreen({
       const farmer = editingFarmer
         ? await updateFarmer(token, editingFarmer.id, input)
         : await createFarmer(token, input);
+      setQueuedFarmerName(null);
       setFarmers((current) => editingFarmer
         ? current.map((item) => item.id === farmer.id ? farmer : item)
         : [farmer, ...current.filter((item) => item.id !== farmer.id)]);
       setSubmittedFarmer(farmer);
       setReviewing(false);
     } catch (submitError) {
+      if (submitError instanceof OfflineMutationQueuedError) {
+        setQueuedFarmerName(fullName.trim());
+        setReviewing(false);
+        return;
+      }
       setFormError(
         submitError instanceof Error
           ? submitError.message
@@ -263,6 +271,7 @@ export function FarmerManagementScreen({
     setProfilePhoto(null);
     setChiefdomId(null);
     setSubmittedFarmer(null);
+    setQueuedFarmerName(null);
     setEditingFarmer(null);
     setReviewing(false);
     setFormError(null);
@@ -285,6 +294,7 @@ export function FarmerManagementScreen({
     setIsRegistrationModalOpen(false);
     setReviewing(false);
     setSubmittedFarmer(null);
+    setQueuedFarmerName(null);
     setEditingFarmer(null);
     setFormError(null);
   };
@@ -527,10 +537,12 @@ export function FarmerManagementScreen({
           <View style={styles.registrationModal}>
             <View style={styles.registrationModalHeader}>
               <Text style={styles.registrationModalTitle}>
-                {submittedFarmer
+                {submittedFarmer || queuedFarmerName
                   ? editingFarmer
                     ? 'Farmer updated'
-                    : 'Registration submitted'
+                    : queuedFarmerName
+                      ? 'Saved offline'
+                      : 'Registration submitted'
                   : editingFarmer
                     ? reviewing
                       ? 'Review changes'
@@ -551,23 +563,29 @@ export function FarmerManagementScreen({
             <ScrollView
               contentContainerStyle={styles.registrationModalContent}
               keyboardShouldPersistTaps="handled">
-              {submittedFarmer ? (
+              {submittedFarmer || queuedFarmerName ? (
                 <View style={styles.successCard}>
                   <View style={styles.successIcon}>
                     <MaterialDesignIcons color={colors.green} name="check" size={28} />
                   </View>
                   <Text style={styles.successTitle}>
-                    {editingFarmer ? 'Farmer updated' : 'Farmer registered'}
+                    {queuedFarmerName
+                      ? 'Farmer saved on this device'
+                      : editingFarmer
+                        ? 'Farmer updated'
+                        : 'Farmer registered'}
                   </Text>
                   <Text style={styles.successText}>
-                    {editingFarmer
-                      ? `${submittedFarmer.fullName} was updated and returned to pending verification.`
-                      : `${submittedFarmer.fullName} is pending admin verification.`}
+                    {queuedFarmerName
+                      ? `${queuedFarmerName} will sync when a connection is available.`
+                      : editingFarmer
+                        ? `${submittedFarmer?.fullName} was updated and returned to pending verification.`
+                        : `${submittedFarmer?.fullName} is pending admin verification.`}
                   </Text>
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => {
-                      if (editingFarmer) {
+                      if (editingFarmer && submittedFarmer) {
                         const savedFarmer = submittedFarmer;
                         closeRegistrationModal();
                         setFarmerToView(savedFarmer);
