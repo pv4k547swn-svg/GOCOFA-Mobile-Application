@@ -19,7 +19,7 @@ async function start() {
   } else {
     console.info('Redis cache disabled by REDIS_ENABLED=false.');
   }
-  server = createApp(pool, redis).listen(config.port, () => {
+  server = createApp(pool, redis).listen(config.port, '0.0.0.0', () => {
     console.info(`Gocofa API listening on port ${config.port}.`);
   });
 }

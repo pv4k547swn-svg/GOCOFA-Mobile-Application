@@ -79,16 +79,18 @@ Compose sets `DATABASE_HOST_OVERRIDE=host.docker.internal` and `REDIS_URL=redis:
 
 `EXPO_PUBLIC_API_URL` defaults to `http://localhost:3001` for the iOS simulator. For Android Expo Go or another physical device, set it in the project-root `.env` to `http://<computer-LAN-IP>:3001`; the device and computer must be on the same Wi-Fi network. The Docker API publishes port 3001 on host interfaces for this development setup. Restart Expo after changing `.env` so the URL is included in the JavaScript bundle. The client accepts either the API origin or the same URL with a trailing `/api`. `app.json` allows local networking for the simulator's HTTP API connection; rebuild the iOS development app after changing this native setting. The API accepts Sierra Leone phone numbers in `+232` format.
 
-### Northflank free sandbox (staging/demo only)
+### Render free service (temporary staging/demo only)
 
-Northflank's free Developer Sandbox currently includes two services, two jobs, one database addon, and up to $20/month of resource allowance; a payment method is required. Northflank explicitly advises against using this plan for production. Do not put real farmer identity documents or signatures in this staging environment. See [Northflank pricing and limits](https://northflank.com/pricing) and [Northflank Dockerfile build instructions](https://northflank.com/docs/v1/application/build/build-with-a-dockerfile.md).
+The root [`render.yaml`](./render.yaml) Blueprint creates the API and PostgreSQL database in Frankfurt. Render's free web service spins down after 15 minutes without traffic and can take about a minute to start again. Free Postgres is limited to 1 GB, expires 30 days after creation, has a 14-day upgrade grace period before deletion, and does not include managed backups. These free instances are not suitable for production or long-lived records. Use synthetic data only; never upload real farmer identity documents or signatures. See [Render free-instance limits](https://render.com/docs/free) and [Render Blueprints](https://render.com/docs/blueprint-spec).
 
-1. In Northflank, create a PostgreSQL addon in the project and create a combined service using the GitHub repository and desired branch.
-2. Set the Dockerfile path to `/server/Dockerfile` and the build context to `/server`. The container exposes port `3001`; expose it as a public HTTP port and configure the health check to `GET /api/health`.
-3. Link the PostgreSQL addon's `POSTGRES_URI` connection secret to the service as `DATABASE_URL`. Use the normal application connection, not the database administrator connection. Set `DATABASE_SSL` to match the addon's TLS setting and leave `DATABASE_HOST_OVERRIDE` unset. Migrations run automatically before the API starts.
-4. Configure runtime variables in Northflank's secret manager: `NODE_ENV=production`, `PORT=3001`, `JWT_SECRET` (a unique random value of at least 32 characters), and `REDIS_ENABLED=false`. Redis is an optional cache; disabling it lets this free-tier setup use its single database addon for PostgreSQL.
-5. Add valid Cloudinary credentials for image uploads. Set `CLIENT_ORIGIN` to any web-client origins that need browser access, and configure Resend variables if staging needs password-reset email.
-6. After Northflank assigns an HTTPS public domain, set `EXPO_PUBLIC_API_URL` to that origin in the Expo/EAS build environment and build a new mobile app. Do not use the local development URL in a production build.
+1. Push the repository, including `render.yaml`, to the Git branch you want to deploy.
+2. In Render, choose **New → Blueprint**, connect the GitHub repository, and select that branch. Review the proposed `gocofa-staging-api` and `gocofa-staging-db` resources before applying the Blueprint.
+3. During setup, enter staging Cloudinary values when Render prompts for `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. The Blueprint generates `JWT_SECRET` and links the database's internal connection string as `DATABASE_URL`.
+4. Wait for the database and service to become available. The service uses Render's port `10000`, runs migrations before startup, and checks `GET /api/health`. Keep the API and database in the same region; the Blueprint configures both in Frankfurt and disables optional Redis.
+5. Copy the service's HTTPS `onrender.com` URL and set `EXPO_PUBLIC_API_URL` to that origin in the Expo/EAS environment used for your staging build. Build a new mobile app because the URL is included at build time.
+6. Open `<service-URL>/api/health` to verify the API, then test sign-in and uploads with synthetic records. If using the web client, add its HTTPS origin as `CLIENT_ORIGIN` in the Render service environment. Configure `RESEND_API_KEY` and `RESEND_FROM` there only if staging needs password-reset email.
+
+The free PostgreSQL database is temporary and cannot be backed up on Render's free plan. Upgrade it before the 30-day expiry if you need to preserve staging data; use a paid production setup with backups for real user data. Do not use the database's external URL for the API—the Blueprint uses the private internal connection.
 
 ### Offline operation
 
