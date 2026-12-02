@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -22,6 +23,8 @@ import {
 import { AdminSidebar } from '@/components/admin/admin-sidebar';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { adminModules, getAdminModuleReadPermissionKey } from '@/lib/admin-modules';
+
+const logo = require('../../assets/images/GOCOFA.png');
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -124,7 +127,16 @@ export default function HomeScreen() {
               style={styles.menuButton}>
               <MaterialDesignIcons color="#123C91" name="menu" size={25} />
             </Pressable>
-            <Text style={styles.eyebrow}>GOCOFA</Text>
+            {__DEV__ ? (
+              <Text style={styles.eyebrow}>GOCOFA</Text>
+            ) : (
+              <Image
+                accessibilityLabel="Gocofa logo"
+                resizeMode="contain"
+                source={logo}
+                style={styles.productionLogo}
+              />
+            )}
             {user && (
               <AccountIdentity
                 fullName={user.fullName}
@@ -219,6 +231,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 2,
   },
+  productionLogo: { width: 96, height: 44 },
   title: {
     marginTop: 16,
     color: '#17243A',

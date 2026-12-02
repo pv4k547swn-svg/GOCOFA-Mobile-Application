@@ -8,6 +8,7 @@ export const config = {
   databaseUrl: process.env.DATABASE_URL,
   databaseHostOverride: process.env.DATABASE_HOST_OVERRIDE?.trim(),
   databaseSsl: process.env.DATABASE_SSL === 'true',
+  redisEnabled: process.env.REDIS_ENABLED?.trim().toLowerCase() !== 'false',
   redisUrl: process.env.REDIS_URL ?? 'redis://127.0.0.1:6379',
   jwtSecret: process.env.JWT_SECRET ?? '',
   cloudinary: {
