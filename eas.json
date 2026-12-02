@@ -11,6 +11,13 @@
     "preview": {
       "distribution": "internal"
     },
+    "ios-simulator": {
+      "extends": "preview",
+      "environment": "production",
+      "ios": {
+        "simulator": true
+      }
+    },
     "production": {
       "autoIncrement": true
     }
