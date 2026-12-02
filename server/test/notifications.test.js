@@ -339,6 +339,18 @@ test('admins can target or broadcast alerts and recipients can only read their o
   assert.ok(pool.auditLogs.every((event) =>
     !event.changed_fields.includes('Your order will be delivered tomorrow.'),
   ));
+
+  const markAllResponse = await fetch(`${baseUrl}/api/notifications/read`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${tokenFor(customerId)}` },
+  });
+  assert.equal((await markAllResponse.json()).updatedCount, 1);
+  const auditResponse = await fetch(`${baseUrl}/api/admin/audit-logs`, {
+    headers: { Authorization: `Bearer ${tokenFor(adminId)}` },
+  });
+  const auditPage = await auditResponse.json();
+  assert.ok(auditPage.auditLogs.some((event) => event.actorRole === 'user'));
+  assert.ok(auditPage.auditLogs.some((event) => event.actorRole === 'admin'));
 });
 
 test('invalid selected recipients roll back the alert transaction', async () => {

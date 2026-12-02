@@ -726,17 +726,13 @@ export function AdminScreen({
                   <View style={styles.placeholderIcon}>
                     <MaterialDesignIcons
                       color={colors.blue}
-                      name={selectedModule?.icon ?? 'view-dashboard'}
+                      name="view-dashboard"
                       size={34}
                     />
                   </View>
-                  <Text style={styles.placeholderTitle}>
-                    {selectedModule ? 'Coming soon' : 'Module not found'}
-                  </Text>
+                  <Text style={styles.placeholderTitle}>Module not found</Text>
                   <Text style={styles.placeholderDescription}>
-                    {selectedModule
-                      ? `${selectedModule.title} is planned, but its data and actions are not available yet.`
-                      : 'Choose a module from the navigation menu.'}
+                    Choose a module from the navigation menu.
                   </Text>
                   <Pressable
                     accessibilityRole="button"
