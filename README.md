@@ -118,16 +118,9 @@ For Jenkins, configure a Linux agent with Node.js 22 and npm available on `PATH`
 
 Migration `004_create_permissions` seeds CRUD permissions for `users`, `agents`, and `field_officers`. The `admin` role receives the full seeded permission set; other roles start with no permissions.
 
-After creating a user account, promote the chosen first administrator directly in PostgreSQL:
+To promote an existing account automatically during Render deploys, set `ADMIN_BOOTSTRAP_EMAIL` to that account's email in the Render service environment before deployment. The Docker startup command applies database migrations first, then promotes the matching account. The deployment fails with an explicit error if no account matches. Remove the variable from Render after a successful promotion.
 
-```sql
-UPDATE users
-SET role_id = (SELECT id FROM roles WHERE name = 'admin')
-WHERE email = LOWER('admin@example.com')
-RETURNING id;
-```
-
-Confirm exactly one account was updated. Admin-only endpoints accept a bearer token:
+Admin-only endpoints accept a bearer token:
 
 - `GET /api/admin/analytics` returns account totals by role and monthly registrations for the last six months. The admin dashboard visualizes these live metrics.
 - `GET /api/admin/users` lists user, agent, and field officer accounts; `?role=user|agent|field_officer` filters by role.

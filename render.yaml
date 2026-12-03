@@ -18,6 +18,8 @@ services:
           property: connectionString
       - key: DATABASE_SSL
         value: "false"
+      - key: ADMIN_BOOTSTRAP_EMAIL
+        sync: false
       - key: REDIS_ENABLED
         value: "false"
       - key: JWT_SECRET
